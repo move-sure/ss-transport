@@ -21,7 +21,7 @@ const COORDINATES = {
     BRANCH_ADDRESS_2: { x: 120, y: 43 },         // Right side address line 2
   },    // 📱 QR CODE AND GR NUMBER SECTION
   QR_SECTION: {                
-    QR_CODE: { x: 180, y: 10, width: 25, height: 25 },  // QR code position and size
+    QR_CODE: { x: 176, y: 5.5, width: 29, height: 29 },  // QR code position and size (bigger, "TRACK NOW" below it)
     GR_BOX: { x: 140, y: 45, width: 65, height: 12 },   // GR number box - made bigger (width: 60→65, height: 10→12)
     GR_LABEL: { x: 143, y: 52.5 },                      // "GR NO" text - centered in left half of box
     GR_NUMBER: { x: 158.5, y: 52.5 },                     // Actual GR number - centered in right half of box
@@ -811,6 +811,15 @@ if (qrDataURL) {
     COORDINATES.QR_SECTION.QR_CODE.width, 
     COORDINATES.QR_SECTION.QR_CODE.height
   );
+
+  // "TRACK NOW" under both QR codes
+  const qr = COORDINATES.QR_SECTION.QR_CODE;
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(0, 0, 0);
+  [0, COORDINATES.SPACING.SECOND_COPY_OFFSET].forEach((off) => {
+    pdf.text('TRACK NOW', qr.x + qr.width / 2, qr.y + qr.height + 2.8 + off, { align: 'center' });
+  });
 }
 
 // 📦 GR NUMBER BOXES WITH ENHANCED STYLING

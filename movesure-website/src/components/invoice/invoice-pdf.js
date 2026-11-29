@@ -2,6 +2,7 @@
 
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
+import { hsnSummary } from './hsn-summary';
 
 // ── Indian number-to-words ────────────────────────────────────────────────────
 const ONES = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine',
@@ -32,7 +33,9 @@ const RS = 'Rs.';
 const fm = (n) => Number(n || 0).toFixed(2);
 
 // ── Main generator ────────────────────────────────────────────────────────────
-export async function generateInvoicePDF(data) {
+// options.showQr = false -> same layout without the QR code ("Classic (No QR)")
+export async function generateInvoicePDF(data, options = {}) {
+  const { showQr = true } = options;
   const {
     invoice_no = '', invoice_date, due_date, invoice_type = 'TAX_INVOICE',
     seller_name = '', seller_gstin = '', seller_pan = '',
@@ -312,7 +315,8 @@ export async function generateInvoicePDF(data) {
   const gstThH  = 6;
   const gstRowH = 5;
   const gstTotH = 5;
-  const gstBlockH = gstThH + line_items.length * gstRowH + gstTotH;
+  const hsnRows = hsnSummary(line_items); // one row per unique HSN (+ rate)
+  const gstBlockH = gstThH + hsnRows.length * gstRowH + gstTotH;
 
   const totRows = [
     { label:'Taxable Amount', val:`${RS}${fm(taxable_amount)}`, bold:true },
@@ -383,7 +387,7 @@ export async function generateInvoicePDF(data) {
   hl(y + gstThH, ML, ML + gstW, 0.25);
   let gy = y + gstThH;
 
-  line_items.forEach((item, idx) => {
+  hsnRows.forEach((item, idx) => {
     const taxable = Number(item.taxable_amount || 0);
     const cgst    = Number(item.cgst_amount    || 0);
     const sgst    = Number(item.sgst_amount    || 0);
@@ -405,7 +409,7 @@ export async function generateInvoicePDF(data) {
       if (gi < gstCols.length-1) vl(gcx2 + gc.w, gy, gy + gstRowH, 0.12);
       gcx2 += gc.w;
     });
-    hl(gy + gstRowH, ML, ML + gstW, idx === line_items.length-1 ? 0.25 : 0.12);
+    hl(gy + gstRowH, ML, ML + gstW, idx === hsnRows.length-1 ? 0.25 : 0.12);
     gy += gstRowH;
   });
 
@@ -491,7 +495,7 @@ export async function generateInvoicePDF(data) {
     pdf.splitTextToSize(notes, bankW - 6).slice(0,3).forEach((l, i) => t(l, ML+2, bankY+4+i*3.2));
   }
 
-  if (qrImg) {
+  if (qrImg && showQr) {
     const qrSz = 30;
     pdf.addImage(qrImg, 'PNG', ML + bankW + (qrBlockW - qrSz)/2, y + 3, qrSz, qrSz);
     sf(6, 'normal'); t('Scan to verify', ML + bankW + qrBlockW/2, y + qrSz + 6, { align:'center' });

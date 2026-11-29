@@ -2,6 +2,7 @@
 
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
+import { hsnSummary } from './hsn-summary';
 
 // ── Indian number-to-words (duplicated small helper — kept local so this
 // template has no dependency on invoice-pdf.js internals) ──────────────────
@@ -30,7 +31,9 @@ const RS = 'Rs.';
 const fm = (n) => Number(n || 0).toFixed(2);
 
 // ── Modern template: cards + flowing layout, indigo accent ──────────────────
-export async function generateInvoicePDFModern(data) {
+// options.showQr = false -> same layout without the QR code ("Modern (No QR)")
+export async function generateInvoicePDFModern(data, options = {}) {
+  const { showQr = true } = options;
   const {
     invoice_no = '', invoice_date, due_date, invoice_type = 'TAX_INVOICE',
     seller_name = '', seller_gstin = '', seller_pan = '',
@@ -280,7 +283,7 @@ export async function generateInvoicePDFModern(data) {
   y += gstH;
 
   const gstRowH = 6;
-  line_items.forEach((item, idx) => {
+  hsnSummary(line_items).forEach((item) => { // one row per unique HSN (+ rate)
     const taxable = Number(item.taxable_amount || 0);
     const cgst = Number(item.cgst_amount || 0);
     const sgst = Number(item.sgst_amount || 0);
@@ -370,8 +373,8 @@ export async function generateInvoicePDFModern(data) {
 
   // QR sits on the left under the heading; bank detail lines start clear of it.
   const qrSz = 20;
-  const bankTextX = ML + 5 + qrSz + 8;
-  if (qrImg) {
+  const bankTextX = showQr && qrImg ? ML + 5 + qrSz + 8 : ML + 5;
+  if (qrImg && showQr) {
     pdf.addImage(qrImg, 'PNG', ML + 5, y + 9, qrSz, qrSz);
     sf(6, 'normal'); t('Scan to verify', ML + 5 + qrSz / 2, y + 9 + qrSz + 3, { align: 'center' });
   }

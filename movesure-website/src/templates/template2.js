@@ -109,9 +109,13 @@ const drawCopy = (pdf, y0, copyType, d, showCharges) => {
   font(pdf, 7.5, 'bold', K.black);
   pdf.text(fit(pdf, contacts, nameWidth), textX, y0 + (addr.length > 1 ? 25.3 : 23));
 
-  // QR top-right
+  // QR top-right with "TRACK NOW" under it (starts just under the copy label, text above the header line)
   if (qrDataURL) {
-    try { pdf.addImage(qrDataURL, 'PNG', 184.5, y0 + 8.5, 17.5, 17.5); } catch { /* ignore bad image */ }
+    const qrSize = 18.5;
+    const qrX = RIGHT - qrSize;
+    try { pdf.addImage(qrDataURL, 'PNG', qrX, y0 + 3.6, qrSize, qrSize); } catch { /* ignore bad image */ }
+    font(pdf, 6.5, 'bold', K.black);
+    pdf.text('TRACK NOW', qrX + qrSize / 2, y0 + 25.4, { align: 'center' });
   }
 
   stroke(pdf, K.black, 0.9);

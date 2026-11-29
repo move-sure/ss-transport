@@ -8,6 +8,8 @@ import { generateInvoicePDFModern } from './invoice-pdf-modern';
 const TEMPLATES = [
   { id: 'classic', label: 'Classic', generate: generateInvoicePDF },
   { id: 'modern',  label: 'Modern',  generate: generateInvoicePDFModern },
+  { id: 'classic-noqr', label: 'Classic (No QR)', generate: (d) => generateInvoicePDF(d, { showQr: false }) },
+  { id: 'modern-noqr',  label: 'Modern (No QR)',  generate: (d) => generateInvoicePDFModern(d, { showQr: false }) },
 ];
 
 export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {

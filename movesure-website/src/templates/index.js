@@ -15,10 +15,11 @@ export const DEFAULT_TEMPLATE = 'template1';
 // Per-template assets, loaded by print-data.loadTemplateAssets() and passed to the template.
 //   logo         - image in /public drawn in the header
 //   logoGrayscale - convert the logo to grey tones (black & white layouts)
+//   partyAddresses - load the consignor / consignee addresses
 //   qrLight      - QR code background colour (template1 matches its lemon sheet)
 export const TEMPLATE_ASSETS = {
   template1: { qrLight: '#fafad2' },
-  template2: { qrLight: '#ffffff', logo: '/ss-movesecure-logo-transparent.png', logoGrayscale: true }
+  template2: { qrLight: '#ffffff', logo: '/ss-movesecure-logo-transparent.png', logoGrayscale: true, partyAddresses: true }
 };
 
 // Unknown / missing code -> Classic layout

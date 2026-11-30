@@ -53,7 +53,7 @@ export async function generateBiltyPdfBuffer(biltyData, billBookId = null) {
   }
 
   // 2) Draw with the same template the print preview uses
-  const { qrDataURL, logo } = await loadTemplateAssets(printInfo.template, biltyData.gr_no);
+  const { qrDataURL, logo, consignorAddress, consigneeAddress } = await loadTemplateAssets(printInfo.template, biltyData);
   const pdf = getTemplate(printInfo.template)({
     bilty: biltyData,
     header: printInfo.header,
@@ -61,7 +61,9 @@ export async function generateBiltyPdfBuffer(biltyData, billBookId = null) {
     toCity,
     transport: transportData,
     qrDataURL,
-    logo
+    logo,
+    consignorAddress,
+    consigneeAddress
   });
 
   // 3) Return as ArrayBuffer

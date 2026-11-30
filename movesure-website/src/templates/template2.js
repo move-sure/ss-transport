@@ -55,6 +55,19 @@ const label = (pdf, text, x, y, opts) => {
   pdf.text(text.toUpperCase(), x, y, opts);
 };
 
+// Phone handset outline on a 24 x 24 grid, starting at (6.62, 10.79); curves and lines are relative
+const CALL_ICON = [
+  [1.44, 2.83, 3.76, 5.14, 6.59, 6.59], [2.2, -2.2], [0.27, -0.27, 0.67, -0.36, 1.02, -0.24],
+  [1.12, 0.37, 2.33, 0.57, 3.57, 0.57], [0.55, 0, 1, 0.45, 1, 1], [0, 3.49], [0, 0.55, -0.45, 1, -1, 1],
+  [-9.39, 0, -17, -7.61, -17, -17], [0, -0.55, 0.45, -1, 1, -1], [3.5, 0], [0.55, 0, 1, 0.45, 1, 1],
+  [0, 1.25, 0.2, 2.45, 0.57, 3.57], [0.11, 0.35, 0.03, 0.74, -0.25, 1.02], [-2.2, 2.2]
+];
+const callIcon = (pdf, x, y, size, color) => {
+  const k = size / 24;
+  fill(pdf, color);
+  pdf.lines(CALL_ICON, x + 6.62 * k, y + 10.79 * k, [k, k], 'F', true);
+};
+
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '');
 const money = (n) => (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -73,7 +86,7 @@ const idLine = (gst) => {
 
 // ---------- one copy ----------
 const drawCopy = (pdf, y0, copyType, d, showCharges) => {
-  const { bilty, header, fromCity, toCity, transport, qrDataURL, signature, logo } = d;
+  const { bilty, header, fromCity, toCity, transport, qrDataURL, signature, logo, consignorAddress, consigneeAddress } = d;
 
   // ── Copy type, top centre (y 6) ───────────────────────────────
   font(pdf, 8, 'bold', K.black);
@@ -147,20 +160,37 @@ const drawCopy = (pdf, y0, copyType, d, showCharges) => {
   // ── Parties (y 47-68) ─────────────────────────────────────────
   const py = y0 + 47;
   const cardW = (CONTENT_W - 2) / 2; // 96
-  const party = (x, title, name, gst, mob) => {
+  const party = (x, title, name, gst, mob, address, highlightMob = false) => {
     stroke(pdf, K.line, 0.3);
     pdf.roundedRect(x, py, cardW, 21, 1.5, 1.5, 'S');
     fill(pdf, K.black);
     pdf.rect(x, py + 2.5, 1.1, 16, 'F');
     label(pdf, title, x + 4, py + 5);
     font(pdf, 10, 'bold', K.black);
-    pdf.text(fit(pdf, (name || '-').toUpperCase(), cardW - 7), x + 4, py + 10.6);
+    pdf.text(fit(pdf, (name || '-').toUpperCase(), cardW - 7), x + 4, py + 9.6);
     font(pdf, 7.6, 'normal', K.ink);
-    pdf.text(fit(pdf, idLine(gst), cardW - 7), x + 4, py + 15);
-    if (mob) pdf.text(fit(pdf, `Mob: ${mob}`, cardW - 7), x + 4, py + 18.8);
+    pdf.text(fit(pdf, [idLine(gst), mob && !highlightMob && `Mob: ${mob}`].filter(Boolean).join('   |   '), cardW - 7), x + 4, py + 13.5);
+    if (mob && highlightMob) {
+      // black tag with a call icon, top right of the card
+      font(pdf, 10, 'bold', K.white);
+      const num = fit(pdf, String(mob).trim(), 60);
+      const tagW = pdf.getTextWidth(num) + 9;
+      const tagX = x + cardW - tagW - 1.5;
+      fill(pdf, K.black);
+      pdf.roundedRect(tagX, py + 0.9, tagW, 4.9, 1.2, 1.2, 'F');
+      callIcon(pdf, tagX + 1.6, py + 1.3, 4.1, K.white);
+      pdf.text(num, tagX + 6.8, py + 4.6);
+    }
+    if (address) {
+      // up to 2 lines; the second is shortened with ".." if the address is longer
+      font(pdf, 7, 'normal', K.ink);
+      const lines = pdf.splitTextToSize(`Add: ${address.toUpperCase()}`, cardW - 7);
+      const shown = lines.length > 2 ? [lines[0], fit(pdf, lines.slice(1).join(' '), cardW - 7)] : lines;
+      shown.forEach((l, i) => pdf.text(l, x + 4, py + 16.9 + i * 2.8));
+    }
   };
-  party(M, 'Consignor', bilty.consignor_name, bilty.consignor_gst, bilty.consignor_number);
-  party(M + cardW + 2, 'Consignee', bilty.consignee_name, bilty.consignee_gst, bilty.consignee_number);
+  party(M, 'Consignor', bilty.consignor_name, bilty.consignor_gst, bilty.consignor_number, consignorAddress);
+  party(M + cardW + 2, 'Consignee', bilty.consignee_name, bilty.consignee_gst, bilty.consignee_number, consigneeAddress, true);
 
 
   // ── Delivery bar (y 71-79) ────────────────────────────────────
@@ -307,14 +337,14 @@ const drawCopy = (pdf, y0, copyType, d, showCharges) => {
 
 /**
  * Build the bilty PDF (Modern black & white layout).
- * @param {object} input - { bilty, header, fromCity, toCity, transport, qrDataURL, signature, logo, options }
+ * @param {object} input - { bilty, header, fromCity, toCity, transport, qrDataURL, signature, logo, consignorAddress, consigneeAddress, options }
  *   logo = { dataURL, width, height } (see print-data.loadTemplateAssets)
  * @returns {jsPDF}
  */
-export default function template2({ bilty, header, fromCity, toCity, transport = null, qrDataURL = null, signature = null, logo = null, options = {} }) {
+export default function template2({ bilty, header, fromCity, toCity, transport = null, qrDataURL = null, signature = null, logo = null, consignorAddress = '', consigneeAddress = '', options = {} }) {
   const { topCopyType = 'CONSIGNOR', zeroTopCharges = false, zeroDriverCharges = false } = options;
   const pdf = new jsPDF('p', 'mm', 'a4');
-  const data = { bilty, header, fromCity, toCity, transport, qrDataURL, signature, logo };
+  const data = { bilty, header, fromCity, toCity, transport, qrDataURL, signature, logo, consignorAddress, consigneeAddress };
 
   drawCopy(pdf, 0, topCopyType, data, !zeroTopCharges);
 

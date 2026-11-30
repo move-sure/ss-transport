@@ -254,7 +254,7 @@ const PDFGenerator = ({
       }
 
       // QR in the template's colours + its logo (if any)
-      const { qrDataURL, logo } = await loadTemplateAssets(templateCode, biltyData.gr_no);
+      const { qrDataURL, logo, consignorAddress, consigneeAddress } = await loadTemplateAssets(templateCode, biltyData);
       const render = getTemplate(templateCode);
       const pdf = render({
         bilty: biltyData,
@@ -264,6 +264,8 @@ const PDFGenerator = ({
         transport,
         qrDataURL,
         logo,
+        consignorAddress,
+        consigneeAddress,
         signature: darkenedSignature,
         options: {
           topCopyType: consigneeCopy ? 'CONSIGNEE' : 'CONSIGNOR',

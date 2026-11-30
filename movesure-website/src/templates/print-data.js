@@ -109,12 +109,50 @@ export function loadImageDataURL(src, { grayscale = false, maxWidth = 500 } = {}
   return imageCache.get(key);
 }
 
-// Everything a template needs besides the bilty data: QR (in the template's colours) and logo
-export async function loadTemplateAssets(templateCode, grNo) {
+// Placeholders saved instead of an address ("address-not-yet-assigned", "-", "NA")
+export function cleanAddress(value) {
+  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  if (/^address[\s-]*not[\s-]*yet[\s-]*assigned$/i.test(text) || /^(n\/?a|null|none|nil)$/i.test(text)) return '';
+  return /[a-z0-9]/i.test(text) ? text : '';
+}
+
+const normName = (v) => String(v || '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+// Pick the address for a party from the rows sharing its name. A row with a different GSTIN is another
+// party. If the rows left have different addresses, print none rather than a wrong one.
+export function pickPartyAddress(rows, name, gst) {
+  const g = normName(gst);
+  const sameName = (rows || []).filter((r) => normName(r.company_name) === normName(name));
+  const sameGst = g ? sameName.filter((r) => normName(r.gst_num) === g) : [];
+  const candidates = sameGst.length ? sameGst : sameName.filter((r) => !g || !normName(r.gst_num));
+  const addresses = new Map(candidates.map((r) => cleanAddress(r.company_add)).filter(Boolean).map((a) => [a.toUpperCase(), a]));
+  return addresses.size === 1 ? [...addresses.values()][0] : '';
+}
+
+async function fetchPartyAddress(table, name, gst) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return '';
+  try {
+    const { data, error } = await supabase
+      .from(table)
+      .select('company_name, gst_num, company_add')
+      .ilike('company_name', `${trimmed.replace(/[\\%_]/g, '\\$&')}%`);
+    if (error) throw error;
+    return pickPartyAddress(data, trimmed, gst);
+  } catch (err) {
+    console.warn(`Could not load ${table} address:`, err.message);
+    return ''; // print without the address
+  }
+}
+
+// Everything a template needs besides the bilty data: QR (in the template's colours), logo and party addresses
+export async function loadTemplateAssets(templateCode, bilty) {
   const cfg = getTemplateAssetConfig(templateCode);
-  const [qrDataURL, logo] = await Promise.all([
-    makeBiltyQRCode(grNo, cfg.qrLight || '#ffffff'),
-    cfg.logo ? loadImageDataURL(cfg.logo, { grayscale: !!cfg.logoGrayscale }) : Promise.resolve(null)
+  const [qrDataURL, logo, consignorAddress, consigneeAddress] = await Promise.all([
+    makeBiltyQRCode(bilty.gr_no, cfg.qrLight || '#ffffff'),
+    cfg.logo ? loadImageDataURL(cfg.logo, { grayscale: !!cfg.logoGrayscale }) : Promise.resolve(null),
+    cfg.partyAddresses ? fetchPartyAddress('consignors', bilty.consignor_name, bilty.consignor_gst) : '',
+    cfg.partyAddresses ? fetchPartyAddress('consignees', bilty.consignee_name, bilty.consignee_gst) : ''
   ]);
-  return { qrDataURL, logo };
+  return { qrDataURL, logo, consignorAddress, consigneeAddress };
 }

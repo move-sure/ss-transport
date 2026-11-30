@@ -4,7 +4,7 @@
 //   copy type (top centre)  y 6        header (logo + company + contacts, QR top-right)  y 8-28
 //   date | from TO destination (code) | GR no   y 30-44
 //   consignor | consignee   y 47-68      delivery bar   y 71-79
-//   goods table + invoice & e-way bill  y 82-123
+//   goods table + invoice, e-way bill & receiving stamp  y 82-126
 //   payment / delivery badge + charges panel (max 7 rows)  y 82-126
 //   footer: bank, terms, care, signature  y 127-146
 // Same input as template1 (+ optional `logo`); returns a jsPDF.
@@ -166,20 +166,46 @@ const drawCopy = (pdf, y0, copyType, d, showCharges) => {
     fill(pdf, K.black);
     pdf.rect(x, py + 2.5, 1.1, 16, 'F');
     label(pdf, title, x + 4, py + 5);
-    font(pdf, 10, 'bold', K.black);
-    pdf.text(fit(pdf, (name || '-').toUpperCase(), cardW - 7), x + 4, py + 9.6);
+    const maxW = cardW - 7;
+    const nameText = (name || '-').toUpperCase();
+    const mobText = mob ? String(mob).trim() : '';
+
+    // mobile width: consignee = black tag with call icon, consignor = plain bold text
+    font(pdf, highlightMob ? 10 : 8, 'bold', K.black);
+    const num = mobText ? fit(pdf, highlightMob ? mobText : `Mob: ${mobText}`, 60) : '';
+    const mobW = num ? pdf.getTextWidth(num) + (highlightMob ? 9 : 0) : 0;
+
+    // the mobile goes right after the name; the name shrinks to 8pt at most to make room
+    let nameSize = 10;
+    font(pdf, nameSize, 'bold', K.black);
+    const room = maxW - mobW - 3;
+    while (num && nameSize > 8 && pdf.getTextWidth(nameText) > room) {
+      nameSize -= 0.5;
+      font(pdf, nameSize, 'bold', K.black);
+    }
+    const besideName = !!num && pdf.getTextWidth(nameText) <= room;
+    if (!besideName) font(pdf, 10, 'bold', K.black);
+    const shownName = fit(pdf, nameText, maxW);
+    pdf.text(shownName, x + 4, py + 9.6);
+    const nameEnd = x + 4 + pdf.getTextWidth(shownName);
+
     font(pdf, 7.6, 'normal', K.ink);
-    pdf.text(fit(pdf, [idLine(gst), mob && !highlightMob && `Mob: ${mob}`].filter(Boolean).join('   |   '), cardW - 7), x + 4, py + 13.5);
-    if (mob && highlightMob) {
-      // black tag with a call icon, top right of the card
-      font(pdf, 10, 'bold', K.white);
-      const num = fit(pdf, String(mob).trim(), 60);
-      const tagW = pdf.getTextWidth(num) + 9;
-      const tagX = x + cardW - tagW - 1.5;
-      fill(pdf, K.black);
-      pdf.roundedRect(tagX, py + 0.9, tagW, 4.9, 1.2, 1.2, 'F');
-      callIcon(pdf, tagX + 1.6, py + 1.3, 4.1, K.white);
-      pdf.text(num, tagX + 6.8, py + 4.6);
+    pdf.text(fit(pdf, idLine(gst), maxW), x + 4, py + 13.5);
+
+    if (num) {
+      // name too long: the mobile sits just above the end of the name
+      const mx = besideName ? nameEnd + 3 : x + cardW - mobW - 1.5;
+      const base = besideName ? py + 9.6 : py + 4.6;
+      if (highlightMob) {
+        fill(pdf, K.black);
+        pdf.roundedRect(mx, base - 3.7, mobW, 4.9, 1.2, 1.2, 'F');
+        callIcon(pdf, mx + 1.6, base - 3.3, 4.1, K.white);
+        font(pdf, 10, 'bold', K.white);
+        pdf.text(num, mx + 6.8, base);
+      } else {
+        font(pdf, 8, 'bold', K.black);
+        pdf.text(num, mx, base);
+      }
     }
     if (address) {
       // up to 2 lines; the second is shortened with ".." if the address is longer
@@ -232,23 +258,42 @@ const drawCopy = (pdf, y0, copyType, d, showCharges) => {
     }
   });
 
-  // Invoice details + e-way bill (y 103-123)
+  // Invoice details + e-way bill (left) | receiving stamp (right)   (y 103-126)
   const iy = gy + 21;
+  const ih = 23;
+  const stampX = M + 84;
   stroke(pdf, K.line, 0.3);
-  pdf.roundedRect(M, iy, gw, 20, 1.2, 1.2, 'S');
-  [
-    ['Invoice No', bilty.invoice_no || '-'],
-    ['Invoice Date', fmtDate(bilty.invoice_date) || '-'],
-    ['Invoice Value', bilty.invoice_value ? `Rs. ${money(bilty.invoice_value)}` : '-']
-  ].forEach(([t, v], i) => {
-    const x = M + 4 + i * 42;
-    label(pdf, t, x, iy + 4.8);
+  pdf.roundedRect(M, iy, gw, ih, 1.2, 1.2, 'S');
+  pdf.line(stampX, iy, stampX, iy + ih);
+
+  const field = (t, v, x, y, w) => {
+    label(pdf, t, x, y);
     font(pdf, 9, 'bold', K.black);
-    pdf.text(fit(pdf, v, 38), x, iy + 9.4);
-  });
+    pdf.text(fit(pdf, v, w), x, y + 4.4);
+  };
+  field('Invoice No', bilty.invoice_no || '-', M + 4, iy + 4.8, 41);
+  field('Invoice Date', fmtDate(bilty.invoice_date) || '-', M + 48, iy + 4.8, 34);
+  field('Invoice Value', bilty.invoice_value ? `Rs. ${money(bilty.invoice_value)}` : '-', M + 48, iy + 14, 34);
+
+  // e-way bill: one line, or small text on up to 3 lines when there are several numbers
   label(pdf, 'E-Way Bill', M + 4, iy + 14);
+  const ewb = String(bilty.e_way_bill || '-').replace(/\s*,\s*/g, ', ');
   font(pdf, 8.5, 'bold', K.black);
-  pdf.text(fit(pdf, bilty.e_way_bill || '-', gw - 8), M + 4, iy + 18.2);
+  if (pdf.getTextWidth(ewb) <= 41) {
+    pdf.text(ewb, M + 4, iy + 18.4);
+  } else {
+    font(pdf, 6.3, 'bold', K.black);
+    const lines = pdf.splitTextToSize(ewb, 42);
+    const shown = lines.length > 3 ? [...lines.slice(0, 2), fit(pdf, lines.slice(2).join(' '), 42)] : lines;
+    shown.forEach((l, i) => pdf.text(l, M + 4, iy + 17 + i * 2.5));
+  }
+
+  // blank space between the two lines is for the stamp
+  const stampMid = (stampX + M + gw) / 2;
+  font(pdf, 7.5, 'bold', K.black);
+  pdf.text('RECEIVING STAMP', stampMid, iy + 4.8, { align: 'center' });
+  font(pdf, 6.5, 'bold', K.dark);
+  pdf.text('SIGNATURE WITH DATE', stampMid, iy + ih - 2, { align: 'center' });
 
   // ── Payment badge + charges panel (x 138-202, y 82 - max 126) ─
   const chx = M + gw + 4;

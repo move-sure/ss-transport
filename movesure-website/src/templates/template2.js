@@ -50,6 +50,16 @@ const fit = (pdf, text, maxWidth) => {
   return `${t}..`;
 };
 
+// Largest bold size between max and min at which the text fits in maxWidth
+const fitSize = (pdf, text, maxWidth, max, min) => {
+  let size = max;
+  font(pdf, size, 'bold', K.black);
+  while (size > min && pdf.getTextWidth(text) > maxWidth) {
+    size -= 0.25;
+    font(pdf, size, 'bold', K.black);
+  }
+};
+
 const label = (pdf, text, x, y, opts) => {
   font(pdf, 6.3, 'bold', K.muted);
   pdf.text(text.toUpperCase(), x, y, opts);
@@ -74,7 +84,7 @@ const money = (n) => (Number(n) || 0).toLocaleString('en-IN', { maximumFractionD
 const paymentText = (mode, deliveryType) => {
   const m = (mode || '').toLowerCase();
   const text = m === 'paid' ? 'PAID' : m === 'freeofcost' ? 'FOC' : m === 'to-pay' ? 'TO PAY' : (mode || '').toUpperCase();
-  return deliveryType === 'door-delivery' ? `${text} / DD` : text;
+  return deliveryType === 'door-delivery' ? `${text} / DOOR DELIVERY` : text;
 };
 
 const idLine = (gst) => {
@@ -119,8 +129,8 @@ const drawCopy = (pdf, y0, copyType, d, showCharges) => {
     header?.mobile_number && `Mob: ${header.mobile_number}`,
     header?.website && header.website.replace(/^https?:\/\//, '').replace(/\/$/, '').toUpperCase()
   ].filter(Boolean).join('   |   ');
-  font(pdf, 7.5, 'bold', K.black);
-  pdf.text(fit(pdf, contacts, nameWidth), textX, y0 + (addr.length > 1 ? 25.3 : 23));
+  fitSize(pdf, contacts, nameWidth, 10.5, 7.5);
+  pdf.text(fit(pdf, contacts, nameWidth), textX, y0 + (addr.length > 1 ? 25.6 : 24.2));
 
   // QR top-right with "TRACK NOW" under it (starts just under the copy label, text above the header line)
   if (qrDataURL) {
@@ -314,9 +324,15 @@ const drawCopy = (pdf, y0, copyType, d, showCharges) => {
   const pay = paymentText(bilty.payment_mode, bilty.delivery_type);
   stroke(pdf, K.black, 0.8);
   pdf.roundedRect(chx, gy, chw, 8, 1.2, 1.2, 'S');
-  label(pdf, bilty.delivery_type === 'door-delivery' ? 'Payment / Delivery' : 'Payment', chx + 3, gy + 5.1);
-  font(pdf, 11, 'bold', K.black);
-  pdf.text(fit(pdf, pay, chw - 30), chx + chw - 3, gy + 5.7, { align: 'right' });
+  if (bilty.delivery_type === 'door-delivery') {
+    // long text, so it takes the whole badge
+    fitSize(pdf, pay, chw - 4, 14, 9);
+    pdf.text(fit(pdf, pay, chw - 4), chx + chw / 2, gy + 5.7, { align: 'center' });
+  } else {
+    label(pdf, 'Payment', chx + 3, gy + 5.1);
+    fitSize(pdf, pay, chw - 20, 15, 9);
+    pdf.text(fit(pdf, pay, chw - 20), chx + chw - 3, gy + 5.9, { align: 'right' });
+  }
 
   const panelY = gy + 10;
   const rowH = 3.5;

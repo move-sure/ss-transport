@@ -57,7 +57,7 @@ export async function fetchPrintDetails({ biltyId, branchId, billBookId } = {}) 
 }
 
 // QR linking to the public print page. `light` = background colour (template1 uses its lemon sheet colour).
-export async function makeBiltyQRCode(grNo, light = '#fafad2') {
+export async function makeBiltyQRCode(grNo, light = '#ffffff') {
   try {
     return await QRCode.toDataURL(`https://console.movesure.io/print/${grNo}`, {
       width: 100, height: 100, margin: 1,

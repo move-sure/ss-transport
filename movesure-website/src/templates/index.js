@@ -16,9 +16,9 @@ export const DEFAULT_TEMPLATE = 'template1';
 //   logo         - image in /public drawn in the header
 //   logoGrayscale - convert the logo to grey tones (black & white layouts)
 //   partyAddresses - load the consignor / consignee addresses
-//   qrLight      - QR code background colour (template1 matches its lemon sheet)
+//   qrLight      - QR code background colour
 export const TEMPLATE_ASSETS = {
-  template1: { qrLight: '#fafad2' },
+  template1: { qrLight: '#ffffff' },
   template2: { qrLight: '#ffffff', logo: '/ss-movesecure-logo-transparent.png', logoGrayscale: true, partyAddresses: true }
 };
 

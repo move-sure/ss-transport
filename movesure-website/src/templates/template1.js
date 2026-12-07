@@ -781,13 +781,7 @@ export default function template1({ bilty, header, fromCity, toCity, transport =
 
 const pdf = new jsPDF('p', 'mm', 'a4');
 
-// 🟡 ADD LEMON/YELLOW BACKGROUND COLOR TO A4 SHEET
-pdf.setFillColor(255, 255, 210); // Light lemon color (RGB: 255, 255, 224)
-
-// Fill the entire A4 page (210mm x 297mm) with the background color
-pdf.rect(0, 0, 210, 297, 'F'); // 'F' means fill the rectangle
-
-// Reset fill color to white for other elements that need white background
+// Plain white page (no background colour)
 pdf.setFillColor(255, 255, 255);
 
 // 📱 QR CODES AND BOXES

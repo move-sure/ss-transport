@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Save, FileText, DollarSign, Package, Weight, Printer } from 'lucide-react';
+import { ArrowLeft, Save, FileText, DollarSign, Package, Weight, Printer, Download } from 'lucide-react';
 import { format } from 'date-fns';
 import supabase from '@/app/utils/supabase';
 import { useAuth } from '@/app/utils/auth';
@@ -395,6 +395,27 @@ export default function BillEditPage() {
     }
   };
 
+  // Same PDF as Print Bill (same selected columns), saved as a file
+  const handleDownloadBill = async () => {
+    try {
+      setGeneratingPDF(true);
+      const pdfUrl = await generateBillMasterPDF(billMaster, billDetails, false, selectedColumns);
+      const name = String(billMaster?.bill_number || 'bill').replace(/[^\w-]+/g, '_');
+      const a = document.createElement('a');
+      a.href = pdfUrl;
+      a.download = `Bill_${name}_${format(new Date(), 'yyyy-MM-dd')}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
+    } catch (error) {
+      console.error('Error generating PDF:', error);
+      alert('Failed to generate PDF: ' + error.message);
+    } finally {
+      setGeneratingPDF(false);
+    }
+  };
+
   const addOtherCharge = () => {
     if (!newChargeName.trim() || !newChargeAmount.trim()) {
       alert('Please enter charge name and amount');
@@ -511,6 +532,14 @@ export default function BillEditPage() {
             >
               <Printer className="h-4 w-4" />
               <span>{generatingPDF ? 'Generating...' : 'Print Bill'}</span>
+            </button>
+            <button
+              onClick={handleDownloadBill}
+              disabled={generatingPDF || billDetails.length === 0}
+              className="flex items-center gap-2 px-4 py-2 text-sm bg-gray-900 text-white rounded-lg hover:bg-gray-800 transition-colors disabled:opacity-50 shadow-md"
+            >
+              <Download className="h-4 w-4" />
+              <span>Download</span>
             </button>
             <button
               onClick={saveBillMaster}

@@ -1,5 +1,6 @@
-import React, { useState, useCallback, useMemo } from 'react';
-import { Shield, Loader2, FileStack } from 'lucide-react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
+import { Shield, Loader2, FileStack, ArrowRightLeft } from 'lucide-react';
+import { transferChallanEwbs, transferEwbNumbers, cleanEwb, describeFailure } from '../../utils/ssTransportTransfer';
 import { 
   validateEwbNumber, 
   formatEwbNumber
@@ -24,6 +25,8 @@ const EwbValidationComponent = ({
   const [isValidating, setIsValidating] = useState(false);
   const [validationProgress, setValidationProgress] = useState(null);
   const [selectedEwbForPrint, setSelectedEwbForPrint] = useState(null);
+  const [transferNote, setTransferNote] = useState(null); // { busy, text, tone }
+  const movesureEwbs = useRef(null); // Set of SS Movesecure EWB numbers on this challan (from the dry run)
   
   // Get current user from auth context
   const { user: currentUser } = useAuth();
@@ -57,11 +60,48 @@ const EwbValidationComponent = ({
     }
   }, [ewbNumbers]);
 
+  // Before validating: move SS Movesecure e-way bills that are not valid yet to S S Transport.
+  // Only numbers the challan dry run lists as SS Movesecure are sent. Failures never block validation.
+  const autoTransfer = useCallback(async (numbers) => {
+    if (!challanNo) return;
+    const pending = numbers.filter((n) => validationResults[n]?.success !== true);
+    if (!pending.length) return;
+    try {
+      if (!movesureEwbs.current) {
+        setTransferNote({ busy: true, text: 'Checking SS Movesecure e-way bills...' });
+        const preview = await transferChallanEwbs(challanNo, true);
+        if (preview.status === 'error') {
+          setTransferNote({ text: `Auto transfer skipped: ${preview.message}`, tone: 'warn' });
+          return;
+        }
+        movesureEwbs.current = new Set((preview.results || []).map((r) => cleanEwb(r.eway_bill_number)));
+      }
+      const toMove = pending.filter((n) => movesureEwbs.current.has(cleanEwb(n)));
+      if (!toMove.length) { setTransferNote(null); return; }
+
+      setTransferNote({ busy: true, text: `Transferring ${toMove.length} SS Movesecure e-way bill${toMove.length === 1 ? '' : 's'} to S S Transport...` });
+      const data = await transferEwbNumbers(toMove);
+      const rows = data.results || [];
+      const ok = rows.filter((r) => r.status === 'success').length;
+      const already = rows.filter((r) => r.status !== 'success' && describeFailure(r.message).kind === 'skip').length;
+      const failed = rows.length - ok - already;
+      // transferred or already transferred: no need to try again this session
+      rows.forEach((r) => { if (r.status === 'success' || describeFailure(r.message).kind === 'skip') movesureEwbs.current.delete(cleanEwb(r.eway_bill_number)); });
+      const parts = [`${ok} transferred to S S Transport`];
+      if (already) parts.push(`${already} already transferred`);
+      if (failed) parts.push(`${failed} failed (${rows.filter((r) => r.status !== 'success' && describeFailure(r.message).kind === 'error').map((r) => `${formatEwbNumber(r.eway_bill_number)}: ${describeFailure(r.message).text}`).join('; ')})`);
+      setTransferNote({ text: `Auto transfer: ${parts.join(', ')}`, tone: failed ? 'warn' : 'ok' });
+    } catch (err) {
+      setTransferNote({ text: `Auto transfer skipped: ${err.message}`, tone: 'warn' });
+    }
+  }, [challanNo, validationResults]);
+
   // Validate single EWB
   const validateSingle = useCallback(async (ewbNumber) => {
     setIsValidating(true);
     
     try {
+      await autoTransfer([ewbNumber]);
       const result = await validateEwbNumber(ewbNumber, { skipCache: true });
       
       setValidationResults(prev => ({
@@ -97,16 +137,18 @@ const EwbValidationComponent = ({
     } finally {
       setIsValidating(false);
     }
-  }, [onValidationComplete, currentUser, challanNo, ewbToGrMapping]);
+  }, [onValidationComplete, currentUser, challanNo, ewbToGrMapping, autoTransfer]);
 
   // Validate all EWBs
   const validateAll = useCallback(async () => {
     if (ewbNumbers.length === 0) return;
     
     setIsValidating(true);
-    setValidationProgress({ current: 0, total: ewbNumbers.length });
     
     try {
+      await autoTransfer(ewbNumbers);
+      setValidationProgress({ current: 0, total: ewbNumbers.length });
+
       // Process each EWB one by one for live updates
       const results = [];
       const validationsToSave = [];
@@ -160,7 +202,7 @@ const EwbValidationComponent = ({
       setIsValidating(false);
       setValidationProgress(null);
     }
-  }, [ewbNumbers, onValidationComplete, currentUser, challanNo, ewbToGrMapping]);
+  }, [ewbNumbers, onValidationComplete, currentUser, challanNo, ewbToGrMapping, autoTransfer]);
 
   // Initialize: fetch from database
   React.useEffect(() => {
@@ -226,6 +268,17 @@ const EwbValidationComponent = ({
           </button>
         </div>
       </div>
+
+      {/* Auto transfer to S S Transport (runs before validation) */}
+      {transferNote && (
+        <div className={`flex items-start gap-2 p-3 rounded-xl border text-sm ${
+          transferNote.busy ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+            : transferNote.tone === 'warn' ? 'border-amber-200 bg-amber-50 text-amber-800'
+            : 'border-green-200 bg-green-50 text-green-800'}`}>
+          {transferNote.busy ? <Loader2 className="w-4 h-4 mt-0.5 animate-spin shrink-0" /> : <ArrowRightLeft className="w-4 h-4 mt-0.5 shrink-0" />}
+          <span>{transferNote.text}</span>
+        </div>
+      )}
 
       {/* Progress Bar */}
       {validationProgress && (

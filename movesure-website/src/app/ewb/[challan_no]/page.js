@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { ArrowLeft, RefreshCw, ArrowRightLeft } from 'lucide-react';
 import { useAuth } from '../../utils/auth';
 import Navbar from '../../../components/dashboard/navbar';
 import ChallanDetailsView from '../../../components/ewb/challan-details-view';
@@ -15,6 +15,7 @@ import ChallanTransporterUpdate from '../../../components/ewb/challan-transporte
 import ExtendEwbSection from '../../../components/ewb/extend-ewb-section';
 import EwbDetailSection from '../../../components/ewb/ewb-detail-section';
 import GenerateEwbSection from '../../../components/ewb/generate-ewb-section';
+import TransferSsTransportModal from '../../../components/ewb/transfer-ss-transport-modal';
 import useChallanData from '../../../components/ewb/challan-data-fetcher';
 import supabase from '../../utils/supabase';
 
@@ -24,6 +25,7 @@ export default function ChallanEWBPage() {
   const challanNo = params.challan_no;
   const [activeSection, setActiveSection] = useState('validation');
   const [stats, setStats] = useState({});
+  const [showTransfer, setShowTransfer] = useState(false);
   
   const { requireAuth, loading: authLoading } = useAuth();
   
@@ -192,6 +194,15 @@ export default function ChallanEWBPage() {
                     <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
                     Refresh Data
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowTransfer(true)}
+                    className="mt-2 inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-300/60 bg-emerald-500/30 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-500/50"
+                    title="Change the transporter on SS Movesecure e-way bills of this challan to S S Transport"
+                  >
+                    <ArrowRightLeft className="w-3 h-3" />
+                    Transfer to SS Transport
+                  </button>
                 </div>
               </div>
             )}
@@ -296,6 +307,13 @@ export default function ChallanEWBPage() {
           </div>
         )}
       </main>
+
+      {showTransfer && (
+        <TransferSsTransportModal
+          challanNo={challanDetails?.challan_no || challanNo}
+          onClose={() => setShowTransfer(false)}
+        />
+      )}
     </div>
   );
 }

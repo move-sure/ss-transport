@@ -66,6 +66,41 @@ const QUICK_ITEMS = [
 
 const EWAY_BILL_THRESHOLD = 50000;
 
+// Auto lines from the picked bilty: mark MK + station Banaras -> cycle frame locks, 1 package = 1 box.
+// The rate is lowered (never raised above the preset rate) so the bill stays under the e-way bill limit.
+const AUTO_ITEM_RULES = [
+  { mark: 'MK', station: /(BNS|BANARAS|VARANASI)/i, itemId: 'cycle_frame_locks' },
+];
+// "CYCLE FRAME LOCK", "Cycle Frame Locks" … -> the preset (singular / plural / spacing ignored)
+const normItem = (n) => String(n || '').toUpperCase().replace(/[^A-Z]/g, '').replace(/S$/, '');
+const presetOf = (itemName) => QUICK_ITEMS.find(q => normItem(q.item_name) === normItem(itemName));
+const boxSizeOf = (itemName) => presetOf(itemName)?.box_sizes[0] || 0;
+
+// "MK/15", "MK-15", "MK 15", "MK15", "mk / 15" -> { mark: 'MK', pkg: 15 }
+const parseMarks = (text) => {
+  const m = String(text || '').trim().toUpperCase().match(/^([A-Z]+(?:\s?[A-Z]+)*)\s*[/\-\s]?\s*(\d+)?/);
+  return { mark: m ? m[1].trim() : '', pkg: m && m[2] ? parseInt(m[2], 10) : 0 };
+};
+
+function autoLineForBilty(b) {
+  if (!b) return null;
+  const { mark } = parseMarks(b.pvt_marks);
+  const station = `${b.station || ''} ${b.station_name || ''}`;
+  const rule = AUTO_ITEM_RULES.find(r => r.mark === mark && r.station.test(station));
+  const boxes = parseInt(b.packages, 10) || 0;
+  if (!rule || boxes <= 0) return null;
+  const item = QUICK_ITEMS.find(q => q.id === rule.itemId);
+  const qty = boxes * item.box_sizes[0];
+  // highest rate (2 decimals) that keeps taxable + GST under 50,000
+  const maxRate = Math.floor(((EWAY_BILL_THRESHOLD - 1) / (1 + item.gst_rate / 100) / qty) * 100) / 100;
+  const rate = Math.min(Number(item.default_rate) || maxRate, maxRate);
+  return {
+    line: { ...EMPTY_LINE, item_name: item.item_name, hsn_sac_code: item.hsn_sac_code, quantity: qty, unit: item.unit, gst_rate: item.gst_rate, rate },
+    note: `Auto-added ${item.item_name}: ${boxes} box × ${item.box_sizes[0]} = ${qty} ${item.unit} @ ₹${rate}` +
+      (rate < Number(item.default_rate) ? ` (rate lowered from ₹${item.default_rate} to keep the bill under ₹${EWAY_BILL_THRESHOLD.toLocaleString('en-IN')})` : ''),
+  };
+}
+
 const today = () => new Date().toISOString().split('T')[0];
 const addDays = (d, n) => { const dt = new Date(d); dt.setDate(dt.getDate() + n); return dt.toISOString().split('T')[0]; };
 
@@ -327,6 +362,8 @@ export default function CreateInvoicePage() {
   const [forceLink, setForceLink] = useState(false);
   const [biltyLinks, setBiltyLinks] = useState([]); // active links of the invoice being edited
   const [moveFrom, setMoveFrom] = useState(null); // link being moved to a new bilty
+  const [autoNote, setAutoNote] = useState('');
+  const loadedAutoKey = useRef(''); // marks|place of an invoice opened for edit: don't auto-change its lines on load
 
   useEffect(() => {
     Promise.all([
@@ -394,6 +431,7 @@ export default function CreateInvoicePage() {
       const data = await api(`/api/invoice/${inv.id}`);
       setEditingId(data.id);
       setEditingInvoiceNo(data.invoice_no || '');
+      loadedAutoKey.current = `${data.pvt_marks || ''}|${data.place_of_supply || ''}`;
       setBiltyMode(data.is_advance ? 'advance' : 'bilty');
       setPickedBilty(null);
       setForceLink(false);
@@ -481,6 +519,7 @@ export default function CreateInvoicePage() {
   const resetToCreate = () => {
     setEditingId(null);
     setEditingInvoiceNo('');
+    loadedAutoKey.current = '';
     setBiltyMode('bilty');
     setPickedBilty(null);
     setForceLink(false);
@@ -530,6 +569,34 @@ export default function CreateInvoicePage() {
       e_way_bill: m.e_way_bill || pickedBilty.e_way_bill || ''
     }));
   }, [pickedBilty]);
+
+  // MK + Banaras: add / update the cycle frame locks line. Packages come from the picked bilty,
+  // else from the marks ("MK/17" = 17 boxes); station from the bilty, else the place of supply.
+  const lastAutoKey = useRef('');
+  useEffect(() => {
+    const marks = String(meta.pvt_marks || '');
+    if (!pickedBilty && loadedAutoKey.current && loadedAutoKey.current === `${marks}|${meta.place_of_supply || ''}`) return;
+    const fromMarks = parseMarks(marks).pkg;
+    const src = {
+      pvt_marks: marks || pickedBilty?.pvt_marks,
+      packages: fromMarks || pickedBilty?.packages,
+      // station: picked bilty, place of supply, the bill's linked bilties (edit), billing address
+      station: [pickedBilty?.station, meta.place_of_supply, ...biltyLinks.map(l => l.station), buyer.billing_address].filter(Boolean).join(' '),
+      station_name: [pickedBilty?.station_name, ...biltyLinks.map(l => l.station_name)].filter(Boolean).join(' '),
+    };
+    const auto = autoLineForBilty(src);
+    const key = auto ? `${auto.line.quantity}|${auto.line.rate}` : '';
+    if (key === lastAutoKey.current) return; // only when marks / packages / place really change
+    lastAutoKey.current = key;
+    if (!auto) { setAutoNote(''); return; }
+    setLines(ls => {
+      const idx = ls.findIndex(l => normItem(l.item_name) === normItem(auto.line.item_name));
+      if (idx >= 0) return ls.map((l, i) => (i === idx ? { ...l, quantity: auto.line.quantity, rate: auto.line.rate, gst_rate: auto.line.gst_rate, hsn_sac_code: l.hsn_sac_code || auto.line.hsn_sac_code } : l));
+      const blank = ls.length === 1 && !ls[0].item_name.trim() && !ls[0].rate;
+      return blank ? [auto.line] : [...ls, auto.line];
+    });
+    setAutoNote(auto.note);
+  }, [meta.pvt_marks, meta.place_of_supply, pickedBilty, biltyLinks, buyer.billing_address]);
 
   const refreshLinks = async () => {
     try {
@@ -880,9 +947,11 @@ export default function CreateInvoicePage() {
 
           {/* ── Recent Invoices Panel ── */}
           <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-            <button
+            <div
+              role="button" tabIndex={0}
               onClick={() => setShowRecent(v => !v)}
-              className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors"
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowRecent(v => !v); } }}
+              className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
                 <Clock className="h-4 w-4 text-blue-500" />
@@ -904,7 +973,7 @@ export default function CreateInvoicePage() {
                 </button>
                 {showRecent ? <ChevronUp className="h-4 w-4 text-black" /> : <ChevronDown className="h-4 w-4 text-black" />}
               </div>
-            </button>
+            </div>
 
             {showRecent && (
               <div className="border-t border-gray-100">
@@ -1088,6 +1157,12 @@ export default function CreateInvoicePage() {
 
           {/* Line Items */}
           <Section title="Line Items" icon={Package} accent="gray">
+            {autoNote && (
+              <div className="mb-3 flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-black">
+                <Package className="h-4 w-4 text-green-600" /> {autoNote}
+                <button type="button" onClick={() => setAutoNote('')} className="ml-auto"><XIcon className="h-4 w-4" /></button>
+              </div>
+            )}
             {/* Quick Add: common box items — pick item, enter boxes, pcs/HSN/GST fill in automatically */}
             <div className="flex flex-wrap items-end gap-2 mb-4 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5">
               <div className="flex items-center gap-1.5 text-amber-700 text-xs font-bold uppercase tracking-wide mr-1">
@@ -1159,6 +1234,15 @@ export default function CreateInvoicePage() {
                         </td>
                         <td className="px-1 py-2">
                           <input className={inp} type="number" min={0} step="0.001" value={line.quantity} onChange={e => setLine(i, 'quantity', e.target.value)} />
+                          {boxSizeOf(line.item_name) > 0 && (
+                            <div className="mt-1 flex items-center gap-1 text-[11px] text-black">
+                              <input type="number" min={0} step="1" placeholder="boxes"
+                                value={(parseFloat(line.quantity) || 0) % boxSizeOf(line.item_name) === 0 ? (parseFloat(line.quantity) || 0) / boxSizeOf(line.item_name) : ''}
+                                onChange={e => setLine(i, 'quantity', (parseInt(e.target.value, 10) || 0) * boxSizeOf(line.item_name))}
+                                className="w-14 border border-amber-300 bg-amber-50 rounded px-1 py-0.5 text-[11px] text-black" />
+                              <span className="whitespace-nowrap">box × {boxSizeOf(line.item_name)}</span>
+                            </div>
+                          )}
                         </td>
                         <td className="px-1 py-2">
                           <select className={sel} value={line.unit} onChange={e => setLine(i, 'unit', e.target.value)}>

@@ -639,6 +639,14 @@ export default function BiltyForm() {
     return num >= from && num <= to;
   };
 
+  // The bill book a GR number belongs to (longest prefix/postfix wins, e.g. "B" over no prefix)
+  const bookForGr = (grNo) => {
+    if (!grNo) return null;
+    const matches = billBooks.filter((b) => grBelongsToBook(grNo, b));
+    const key = (b) => `${b.prefix || ''}${b.postfix || ''}`.length;
+    return matches.sort((a, b) => key(b) - key(a))[0] || null;
+  };
+
   // Edit list shows only the selected bill book's bilties
   const bookBilties = selectedBillBook
     ? existingBilties.filter(b => grBelongsToBook(b.gr_no, selectedBillBook))
@@ -773,6 +781,9 @@ export default function BiltyForm() {
       refreshConsignorConsigneeData();
 
       // ⭐ SAVE VIA BACKEND API — single call handles insert/update, rate saving, bill book update
+      const saveBook = grBelongsToBook(formData.gr_no, selectedBillBook)
+        ? selectedBillBook
+        : (bookForGr(formData.gr_no) || selectedBillBook);
       // Backend is the sole authority on current_number — we do NOT calculate it locally
       const savePayload = {
         branch_id: user.branch_id,
@@ -816,10 +827,12 @@ export default function BiltyForm() {
         short_packages_count: parseInt(formData.short_packages_count) || 0,
         is_advance_bilty: !!formData.is_advance_bilty,
         saving_option: isDraft ? 'DRAFT' : 'SAVE',
-        // Bill book — backend auto-advances current_number safely
-        bill_book_id: selectedBillBook?.id || null,
+        // Bill book — backend auto-advances current_number safely.
+        // Use the book the GR belongs to, not just the one selected in the dropdown: editing a B bilty
+        // while series A is selected used to move it to A (wrong company + print template).
+        bill_book_id: saveBook?.id || null,
         // Multi-company letterhead — send explicitly rather than relying on backend derivation from bill_book_id
-        company_id: selectedBillBook?.company_id || null,
+        company_id: saveBook?.company_id || null,
         // Edit mode
         ...(isEditMode && currentBiltyId ? { bilty_id: currentBiltyId } : {})
       };

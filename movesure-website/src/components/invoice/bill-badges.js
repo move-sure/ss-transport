@@ -29,6 +29,11 @@ export function BillChip({ bill, onRemove }) {
       <Link href={`/invoice/${bill.id}`} className="font-mono font-semibold text-green-800 hover:underline">{bill.invoice_no}</Link>
       {bill.seller_name && <span className="text-green-800 truncate max-w-[110px]">{bill.seller_name.trim()}</span>}
       {bill.total_amount != null && <span className="font-semibold text-green-800">{money(bill.total_amount)}</span>}
+      {bill.is_downloaded !== undefined && (
+        bill.is_downloaded
+          ? <span title={bill.last_downloaded_at ? `Last: ${fmtDateTime(bill.last_downloaded_at)}` : ''} className="rounded-full bg-green-600 px-1.5 font-semibold text-white">⬇ Downloaded{bill.download_count > 1 ? ` (${bill.download_count}×)` : ''}</span>
+          : <span className="rounded-full bg-gray-200 px-1.5 font-semibold text-black">Not downloaded</span>
+      )}
       {onRemove && (
         <button type="button" onClick={onRemove} title="Unlink" className="ml-0.5 rounded-full px-1 text-green-700 hover:bg-red-100 hover:text-red-600">✕</button>
       )}

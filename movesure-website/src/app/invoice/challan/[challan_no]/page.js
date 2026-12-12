@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import { ChevronLeft, RefreshCw, Loader2, Search, Lightbulb, Link2, Plus, CheckCircle, Truck, Printer, Eye, Info } from 'lucide-react';
 import Navbar from '../../../../components/dashboard/navbar';
 import { useAuth } from '../../../utils/auth';
-import { getChallan, fmtDate, money } from '../../../../components/invoice/bilty-link-api';
+import { getChallan, markDownloaded, fmtDate, money } from '../../../../components/invoice/bilty-link-api';
 import { BillStatusBadge, BillChip, CancelledBillChip, ApiNotice } from '../../../../components/invoice/bill-badges';
 import { linkWithConfirm } from '../../../../components/invoice/link-bilty-modal';
 import { printBillDirect, loadBillForPrint } from '../../../../components/invoice/print-bill';
@@ -23,12 +23,16 @@ const firmRank = (name) => {
 const firmOf = (b) => String(b.bills?.[0]?.seller_name || '').trim().toUpperCase();
 const byFirm = (x, y) => firmRank(firmOf(x)) - firmRank(firmOf(y)) || firmOf(x).localeCompare(firmOf(y));
 
+const notDownloaded = (b) => (b.bills || []).some((x) => !x.is_downloaded);
+const allDownloaded = (b) => (b.bills || []).length > 0 && !notDownloaded(b);
+
 const FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'NO_BILL', label: '🔴 No bill' },
   { id: 'BILLED', label: '✅ Billed' },
   { id: 'PARTY_ONLY', label: 'Party only' },
   { id: 'BILL_CANCELLED', label: '⛔ Bill cancelled / moved' },
+  { id: 'NOT_DOWNLOADED', label: '⬇ Not downloaded' },
   { id: 'MANUAL', label: 'Manual only' },
 ];
 
@@ -52,7 +56,12 @@ export default function InvoiceChallanPage() {
   // Straight to the printer (no preview) in the firm's template
   const printOne = async (bill) => {
     setPrinting(bill.id);
-    try { await printBillDirect(bill.id); flash(`${bill.invoice_no} sent to printer`); }
+    try {
+      await printBillDirect(bill.id);
+      await markDownloaded(bill.id, { by: user?.id });
+      flash(`${bill.invoice_no} sent to printer`);
+      load(); // row turns green
+    }
     catch (err) { alert(`Could not print ${bill.invoice_no}: ${err.message}`); }
     finally { setPrinting(null); }
   };
@@ -85,7 +94,8 @@ export default function InvoiceChallanPage() {
     const q = search.trim().toLowerCase();
     return list.filter((b) => {
       if (filter === 'MANUAL' && b.source !== 'MANUAL') return false;
-      if (!['all', 'MANUAL'].includes(filter) && b.bill_status !== filter) return false;
+      if (filter === 'NOT_DOWNLOADED' && !notDownloaded(b)) return false;
+      if (!['all', 'MANUAL', 'NOT_DOWNLOADED'].includes(filter) && b.bill_status !== filter) return false;
       if (!q) return true;
       return [b.gr_no, b.pvt_marks, b.station, b.station_name, b.consignor, b.consignee,
         ...(b.bills || []).map((x) => x.invoice_no), ...(b.cancelled_bills || []).flatMap((x) => [x.invoice_no, x.moved_to_gr_no, x.current_gr_no])]
@@ -107,15 +117,16 @@ export default function InvoiceChallanPage() {
     setPrinting('all');
     let done = 0;
     for (const bill of allBills) {
-      try { await printBillDirect(bill.id); done += 1; }
+      try { await printBillDirect(bill.id); await markDownloaded(bill.id, { by: user?.id }); done += 1; }
       catch (err) { console.error(bill.invoice_no, err); }
       await new Promise((r) => setTimeout(r, 1500)); // let each job spool before the next
     }
     setPrinting(null);
     flash(`${done} of ${allBills.length} bills sent to printer`);
+    load();
   };
 
-  const count = (id) => (data?.bilties || []).filter((b) => (id === 'all' ? true : id === 'MANUAL' ? b.source === 'MANUAL' : b.bill_status === id)).length;
+  const count = (id) => (data?.bilties || []).filter((b) => (id === 'all' ? true : id === 'MANUAL' ? b.source === 'MANUAL' : id === 'NOT_DOWNLOADED' ? notDownloaded(b) : b.bill_status === id)).length;
 
   const link = async (b, bill) => {
     setBusy(`${b.station_bilty_id || b.bilty_id}:${bill.id}`);
@@ -163,7 +174,7 @@ export default function InvoiceChallanPage() {
         {data && (
           <>
             {/* Summary */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-9 gap-3">
               {[
                 ['Bilties', summary.total_bilties, 'text-black'],
                 ['Manual', summary.manual_bilties, 'text-black'],
@@ -173,6 +184,8 @@ export default function InvoiceChallanPage() {
                 ['Bill cancelled', summary.bill_cancelled || 0, summary.bill_cancelled ? 'text-orange-700' : 'text-black'],
                 ['Bills used', summary.bills_used, 'text-blue-700'],
                 ['Bills amount', money(summary.bills_amount), 'text-blue-700'],
+                ['Downloaded', `${summary.bills_downloaded ?? 0} / ${(summary.bills_downloaded ?? 0) + (summary.bills_not_downloaded ?? 0)}`,
+                  summary.bills_not_downloaded ? 'text-orange-700' : 'text-green-700'],
               ].map(([l, v, c]) => (
                 <div key={l} className="rounded-xl border border-gray-200 bg-white px-4 py-3">
                   <p className={`text-xl font-bold ${c}`}>{v ?? 0}</p>
@@ -243,7 +256,7 @@ export default function InvoiceChallanPage() {
                       const key = b.station_bilty_id || b.bilty_id || `${b.gr_no}-${i}`;
                       const needsBill = b.bill_status === 'NO_BILL' || b.bill_status === 'PARTY_ONLY';
                       return (
-                        <tr key={key} className={b.bill_status === 'NO_BILL' ? 'bg-red-50/30' : b.bill_status === 'BILL_CANCELLED' ? 'bg-orange-50/40' : ''}>
+                        <tr key={key} className={allDownloaded(b) ? 'bg-green-100' : b.bill_status === 'NO_BILL' ? 'bg-red-50/30' : b.bill_status === 'BILL_CANCELLED' ? 'bg-orange-50/40' : ''}>
                           <td className="px-3 py-2 align-top">
                             <span className="text-lg font-extrabold leading-tight">{b.gr_no}</span>
                             <div className="text-[10px] text-black">{fmtDate(b.date)}</div>
@@ -346,7 +359,8 @@ export default function InvoiceChallanPage() {
           </>
         )}
 
-        <InvoicePrintModal isOpen={!!preview} onClose={() => setPreview(null)} invoiceData={preview} />
+        <InvoicePrintModal isOpen={!!preview} onClose={() => setPreview(null)} invoiceData={preview}
+          onDone={(d) => d?.id && markDownloaded(d.id, { by: user?.id }).then(() => load())} />
 
         {loading && !data && <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-blue-400" /></div>}
       </div>

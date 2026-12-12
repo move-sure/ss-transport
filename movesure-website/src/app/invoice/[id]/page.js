@@ -13,6 +13,8 @@ import {
 import InvoiceHistory from '../../../components/invoice/invoice-history';
 import { AdvanceBadge } from '../../../components/invoice/bill-badges';
 import { templateLabel } from '../../../components/invoice/templates';
+import { markDownloaded } from '../../../components/invoice/bilty-link-api';
+import { useAuth } from '../../utils/auth';
 
 const InvoicePrintModal = dynamic(
   () => import('../../../components/invoice/invoice-print-modal'),
@@ -97,6 +99,7 @@ function Card({ title, icon: Icon, accent = 'blue', children }) {
 export default function InvoiceDetailPage() {
   const router = useRouter();
   const { id } = useParams();
+  const { user } = useAuth();
 
   const [invoice, setInvoice] = useState(null);
   const [tenant, setTenant] = useState(null);
@@ -185,6 +188,7 @@ export default function InvoiceDetailPage() {
         isOpen={showPrint}
         onClose={() => setShowPrint(false)}
         invoiceData={pdfData}
+        onDone={() => markDownloaded(id, { by: user?.id })} // 404 for bills without a bilty: ignored
       />
 
       {/* Sticky header */}

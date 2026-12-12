@@ -7,7 +7,8 @@ import { TEMPLATES as TEMPLATE_MAP, getTemplate, resolveTemplate } from './templ
 // template1, template2 … as buttons
 const TEMPLATES = Object.entries(TEMPLATE_MAP).map(([id, t]) => ({ id, label: t.label.replace(/\s*\(.*\)/, '') }));
 
-export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
+// onDone(invoiceData) runs after Print or Download (used to mark the bill as downloaded)
+export default function InvoicePrintModal({ isOpen, onClose, invoiceData, onDone }) {
   const [pdfUrl, setPdfUrl] = useState(null);
   const [loading, setLoading] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -56,6 +57,7 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
 
   const printPDF = () => {
     if (!pdfUrl) return;
+    onDone?.(invoiceData);
     const frame = document.createElement('iframe');
     frame.style.display = 'none';
     frame.src = pdfUrl;
@@ -74,6 +76,7 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
 
   const downloadPDF = () => {
     if (!pdfUrl) return;
+    onDone?.(invoiceData);
     const a = document.createElement('a');
     a.href = pdfUrl;
     a.download = `Invoice_${invoiceData?.invoice_no || 'download'}_${template}_${new Date().toISOString().split('T')[0]}.pdf`;

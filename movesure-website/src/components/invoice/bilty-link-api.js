@@ -47,6 +47,10 @@ export const linkBilty = (invoiceId, body) => req(`/${invoiceId}/link-bilty`, { 
 export const moveBilty = (invoiceId, linkId, body) =>
   req(`/${invoiceId}/link-bilty/${linkId}/move`, { method: 'POST', body: { fill_bilty_parties: true, clear_old_bilty_parties: false, ...body } });
 
+// Bill PDF was printed / downloaded: marks its active bilty links (404 = no active link, e.g. advance bill: ignore)
+export const markDownloaded = (invoiceId, { by, linkId, isDownloaded = true } = {}) =>
+  req(`/${invoiceId}/downloaded`, { method: 'POST', body: { downloaded_by: by || undefined, link_id: linkId || undefined, is_downloaded: isDownloaded } });
+
 export const unlinkBilty = (invoiceId, linkId, { by, reason } = {}) =>
   req(`/${invoiceId}/link-bilty/${linkId}`, { method: 'DELETE', params: { unlinked_by: by, reason } });
 

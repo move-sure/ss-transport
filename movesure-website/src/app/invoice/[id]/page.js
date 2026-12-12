@@ -10,6 +10,9 @@ import {
   AlertCircle, IndianRupee, CalendarDays, Hash,
 } from 'lucide-react';
 
+import InvoiceHistory from '../../../components/invoice/invoice-history';
+import { AdvanceBadge } from '../../../components/invoice/bill-badges';
+
 const InvoicePrintModal = dynamic(
   () => import('../../../components/invoice/invoice-print-modal'),
   { ssr: false }
@@ -34,7 +37,7 @@ async function fetchTenant(tenantId) {
 }
 
 const STATUS_META = {
-  DRAFT:        { cls: 'bg-gray-100 text-gray-700 border-gray-200',   icon: Clock,        label: 'Draft' },
+  DRAFT:        { cls: 'bg-gray-100 text-black border-gray-200',   icon: Clock,        label: 'Draft' },
   SENT:         { cls: 'bg-blue-100 text-blue-700 border-blue-200',   icon: CheckCircle,  label: 'Sent' },
   ACKNOWLEDGED: { cls: 'bg-green-100 text-green-700 border-green-200',icon: CheckCircle,  label: 'Acknowledged' },
   CANCELLED:    { cls: 'bg-red-100 text-red-700 border-red-200',      icon: XCircle,      label: 'Cancelled' },
@@ -60,8 +63,8 @@ function InfoRow({ label, value }) {
   if (!value && value !== 0) return null;
   return (
     <div className="flex flex-col">
-      <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{label}</span>
-      <span className="text-sm text-gray-900 font-medium mt-0.5">{value}</span>
+      <span className="text-[10px] font-semibold text-black uppercase tracking-wide">{label}</span>
+      <span className="text-sm text-black font-medium mt-0.5">{value}</span>
     </div>
   );
 }
@@ -77,13 +80,13 @@ function Card({ title, icon: Icon, accent = 'blue', children }) {
   const iconBg = {
     blue: 'bg-blue-100 text-blue-600', green: 'bg-green-100 text-green-600',
     purple: 'bg-purple-100 text-purple-600', orange: 'bg-orange-100 text-orange-600',
-    gray: 'bg-gray-100 text-gray-600',
+    gray: 'bg-gray-100 text-black',
   };
   return (
     <div className={`rounded-xl border ${colors[accent]} overflow-hidden`}>
       <div className="flex items-center gap-2.5 px-4 py-3 border-b border-inherit bg-white/60">
         <span className={`p-1.5 rounded-lg ${iconBg[accent]}`}><Icon className="h-4 w-4" /></span>
-        <h3 className="text-sm font-bold text-gray-800">{title}</h3>
+        <h3 className="text-sm font-bold text-black">{title}</h3>
       </div>
       <div className="px-4 py-4">{children}</div>
     </div>
@@ -140,12 +143,12 @@ export default function InvoiceDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-gray-50 text-black">
         <Navbar />
         <div className="flex items-center justify-center h-[80vh]">
           <div className="text-center">
             <Loader2 className="h-10 w-10 text-blue-500 animate-spin mx-auto mb-3" />
-            <p className="text-gray-500 text-sm">Loading invoice…</p>
+            <p className="text-black text-sm">Loading invoice…</p>
           </div>
         </div>
       </div>
@@ -154,13 +157,13 @@ export default function InvoiceDetailPage() {
 
   if (error || !invoice) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-gray-50 text-black">
         <Navbar />
         <div className="flex items-center justify-center h-[80vh]">
           <div className="text-center max-w-sm">
             <AlertCircle className="h-12 w-12 text-red-400 mx-auto mb-3" />
-            <p className="text-gray-800 font-semibold mb-1">Invoice not found</p>
-            <p className="text-gray-500 text-sm mb-4">{error || 'No data returned from server'}</p>
+            <p className="text-black font-semibold mb-1">Invoice not found</p>
+            <p className="text-black text-sm mb-4">{error || 'No data returned from server'}</p>
             <button onClick={() => router.push('/invoice')}
               className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">
               Back to Invoices
@@ -172,7 +175,7 @@ export default function InvoiceDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen bg-gray-100 text-black">
       <Navbar />
 
       {/* Print modal */}
@@ -187,17 +190,18 @@ export default function InvoiceDetailPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button onClick={() => router.push('/invoice')}
-              className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 transition-colors">
+              className="p-1.5 hover:bg-gray-100 rounded-lg text-black transition-colors">
               <ChevronLeft className="h-5 w-5" />
             </button>
             <div>
-              <h1 className="text-base font-bold text-gray-900 flex items-center gap-2">
+              <h1 className="text-base font-bold text-black flex items-center gap-2">
                 <span className="font-mono text-blue-700">{invoice.invoice_no}</span>
-                <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full font-normal">
+                <span className="text-xs bg-gray-100 text-black px-2 py-0.5 rounded-full font-normal">
                   {TYPE_LABEL[invoice.invoice_type] || invoice.invoice_type}
                 </span>
+                {invoice.is_advance && <AdvanceBadge />}
               </h1>
-              <p className="text-xs text-gray-500">{invoice.buyer_name} · {fmtDate(invoice.invoice_date)}</p>
+              <p className="text-xs text-black">{invoice.buyer_name} · {fmtDate(invoice.invoice_date)}</p>
             </div>
           </div>
 
@@ -209,6 +213,10 @@ export default function InvoiceDetailPage() {
             <span className={`hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${pb.cls}`}>
               {pb.label}
             </span>
+            <button onClick={() => router.push(`/invoice/create?id=${invoice.id}`)}
+              className="hidden sm:flex items-center gap-2 border border-gray-300 hover:bg-gray-100 text-black px-3 py-2 rounded-lg text-sm font-semibold transition-colors">
+              Edit
+            </button>
             <button onClick={() => setShowPrint(true)}
               className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors shadow-sm">
               <Printer className="h-4 w-4" /> Print Invoice
@@ -219,6 +227,9 @@ export default function InvoiceDetailPage() {
 
       {/* Body */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+        {/* Bilty links + history */}
+        <InvoiceHistory invoice={invoice} onChanged={() => fetchInvoice(id).then(setInvoice).catch(() => {})} />
 
         {/* Row 1: Seller | Buyer | Invoice meta */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -277,7 +288,7 @@ export default function InvoiceDetailPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-gray-100 text-gray-600">
+                <tr className="bg-gray-100 text-black">
                   <th className="text-left px-3 py-2.5 text-xs font-semibold rounded-tl-lg w-8">#</th>
                   <th className="text-left px-3 py-2.5 text-xs font-semibold">Item / Service</th>
                   <th className="text-center px-3 py-2.5 text-xs font-semibold">HSN/SAC</th>
@@ -307,16 +318,16 @@ export default function InvoiceDetailPage() {
               <tbody className="divide-y divide-gray-100">
                 {(invoice.line_items || []).map((item, i) => (
                   <tr key={item.id || i} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-3 py-3 text-gray-400 text-xs text-center font-mono">{item.line_number || i + 1}</td>
+                    <td className="px-3 py-3 text-black text-xs text-center font-mono">{item.line_number || i + 1}</td>
                     <td className="px-3 py-3">
-                      <p className="font-medium text-gray-900">{item.item_name}</p>
-                      {item.description && <p className="text-xs text-gray-400 mt-0.5">{item.description}</p>}
+                      <p className="font-medium text-black">{item.item_name}</p>
+                      {item.description && <p className="text-xs text-black mt-0.5">{item.description}</p>}
                     </td>
-                    <td className="px-3 py-3 text-center text-gray-600 font-mono text-xs">{item.hsn_sac_code || '—'}</td>
-                    <td className="px-3 py-3 text-center text-gray-700">{Number(item.quantity || 0).toFixed(2)}</td>
-                    <td className="px-3 py-3 text-center text-gray-600 text-xs">{item.unit || 'NOS'}</td>
-                    <td className="px-3 py-3 text-right text-gray-700 tabular-nums">{fm(item.rate)}</td>
-                    <td className="px-3 py-3 text-right text-gray-700 tabular-nums">{fm(item.taxable_amount)}</td>
+                    <td className="px-3 py-3 text-center text-black font-mono text-xs">{item.hsn_sac_code || '—'}</td>
+                    <td className="px-3 py-3 text-center text-black">{Number(item.quantity || 0).toFixed(2)}</td>
+                    <td className="px-3 py-3 text-center text-black text-xs">{item.unit || 'NOS'}</td>
+                    <td className="px-3 py-3 text-right text-black tabular-nums">{fm(item.rate)}</td>
+                    <td className="px-3 py-3 text-right text-black tabular-nums">{fm(item.taxable_amount)}</td>
                     {hasIGST ? (
                       <td className="px-3 py-3 text-center text-orange-600 font-medium text-xs">{item.igst_rate}%</td>
                     ) : (
@@ -326,14 +337,14 @@ export default function InvoiceDetailPage() {
                       </>
                     )}
                     {hasIGST ? (
-                      <td className="px-3 py-3 text-right text-gray-700 tabular-nums">{fm(item.igst_amount)}</td>
+                      <td className="px-3 py-3 text-right text-black tabular-nums">{fm(item.igst_amount)}</td>
                     ) : (
                       <>
-                        <td className="px-3 py-3 text-right text-gray-700 tabular-nums">{fm(item.cgst_amount)}</td>
-                        <td className="px-3 py-3 text-right text-gray-700 tabular-nums">{fm(item.sgst_amount)}</td>
+                        <td className="px-3 py-3 text-right text-black tabular-nums">{fm(item.cgst_amount)}</td>
+                        <td className="px-3 py-3 text-right text-black tabular-nums">{fm(item.sgst_amount)}</td>
                       </>
                     )}
-                    <td className="px-3 py-3 text-right font-semibold text-gray-900 tabular-nums">{fm(item.total_amount)}</td>
+                    <td className="px-3 py-3 text-right font-semibold text-black tabular-nums">{fm(item.total_amount)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -347,35 +358,35 @@ export default function InvoiceDetailPage() {
           {/* Totals */}
           <Card title="Invoice Summary" icon={IndianRupee} accent="blue">
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between text-gray-600">
+              <div className="flex justify-between text-black">
                 <span>Taxable Amount</span>
-                <span className="font-semibold text-gray-900 tabular-nums">₹{fm(invoice.taxable_amount)}</span>
+                <span className="font-semibold text-black tabular-nums">₹{fm(invoice.taxable_amount)}</span>
               </div>
               {hasIGST ? (
-                <div className="flex justify-between text-gray-600">
+                <div className="flex justify-between text-black">
                   <span>IGST</span>
                   <span className="font-semibold text-orange-600 tabular-nums">₹{fm(invoice.total_igst)}</span>
                 </div>
               ) : (
                 <>
-                  <div className="flex justify-between text-gray-600">
+                  <div className="flex justify-between text-black">
                     <span>CGST</span>
                     <span className="font-semibold text-blue-600 tabular-nums">₹{fm(invoice.total_cgst)}</span>
                   </div>
-                  <div className="flex justify-between text-gray-600">
+                  <div className="flex justify-between text-black">
                     <span>SGST</span>
                     <span className="font-semibold text-blue-600 tabular-nums">₹{fm(invoice.total_sgst)}</span>
                   </div>
                 </>
               )}
               {Number(invoice.total_cess || 0) > 0 && (
-                <div className="flex justify-between text-gray-600">
+                <div className="flex justify-between text-black">
                   <span>Cess</span>
                   <span className="font-semibold tabular-nums">₹{fm(invoice.total_cess)}</span>
                 </div>
               )}
               {Number(invoice.round_off || 0) !== 0 && (
-                <div className="flex justify-between text-gray-400 text-xs">
+                <div className="flex justify-between text-black text-xs">
                   <span>Round Off</span>
                   <span className="tabular-nums">₹{fm(invoice.round_off)}</span>
                 </div>
@@ -393,22 +404,22 @@ export default function InvoiceDetailPage() {
           <Card title="Payment Status" icon={CreditCard} accent="green">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-600">Status</span>
+                <span className="text-sm text-black">Status</span>
                 <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold border ${pb.cls}`}>
                   {pb.label}
                 </span>
               </div>
 
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between text-gray-600">
+                <div className="flex justify-between text-black">
                   <span>Invoice Total</span>
                   <span className="font-semibold tabular-nums">₹{fm(invoice.total_amount)}</span>
                 </div>
-                <div className="flex justify-between text-gray-600">
+                <div className="flex justify-between text-black">
                   <span>Paid Amount</span>
                   <span className="font-semibold text-green-600 tabular-nums">₹{fm(invoice.paid_amount)}</span>
                 </div>
-                <div className="flex justify-between text-gray-600 border-t border-gray-100 pt-2">
+                <div className="flex justify-between text-black border-t border-gray-100 pt-2">
                   <span className="font-semibold">Balance Due</span>
                   <span className={`font-bold tabular-nums ${Number(invoice.balance_amount) > 0 ? 'text-red-600' : 'text-green-600'}`}>
                     ₹{fm(invoice.balance_amount)}
@@ -418,7 +429,7 @@ export default function InvoiceDetailPage() {
 
               {Number(invoice.total_amount) > 0 && (
                 <div className="mt-3">
-                  <div className="flex justify-between text-xs text-gray-500 mb-1">
+                  <div className="flex justify-between text-xs text-black mb-1">
                     <span>Payment progress</span>
                     <span>{Math.min(100, Math.round((Number(invoice.paid_amount) / Number(invoice.total_amount)) * 100))}%</span>
                   </div>
@@ -432,9 +443,9 @@ export default function InvoiceDetailPage() {
               )}
 
               {invoice.due_date && (
-                <div className="flex items-center gap-2 text-xs text-gray-500 mt-2">
+                <div className="flex items-center gap-2 text-xs text-black mt-2">
                   <CalendarDays className="h-3.5 w-3.5" />
-                  <span>Due: <span className="font-medium text-gray-700">{fmtDate(invoice.due_date)}</span></span>
+                  <span>Due: <span className="font-medium text-black">{fmtDate(invoice.due_date)}</span></span>
                 </div>
               )}
             </div>
@@ -447,14 +458,14 @@ export default function InvoiceDetailPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {invoice.notes && (
                 <div>
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Notes</p>
-                  <p className="text-sm text-gray-700">{invoice.notes}</p>
+                  <p className="text-xs font-semibold text-black uppercase tracking-wide mb-1">Notes</p>
+                  <p className="text-sm text-black">{invoice.notes}</p>
                 </div>
               )}
               {invoice.terms_and_conditions && (
                 <div>
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Terms & Conditions</p>
-                  <p className="text-sm text-gray-700">{invoice.terms_and_conditions}</p>
+                  <p className="text-xs font-semibold text-black uppercase tracking-wide mb-1">Terms & Conditions</p>
+                  <p className="text-sm text-black">{invoice.terms_and_conditions}</p>
                 </div>
               )}
             </div>

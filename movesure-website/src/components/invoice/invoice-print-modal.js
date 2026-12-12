@@ -149,7 +149,7 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
             <div className="text-center text-white mt-16 space-y-4">
               <FileText className="h-16 w-16 mx-auto text-blue-300" />
               <p className="text-lg font-semibold">PDF Ready</p>
-              <p className="text-sm opacity-70">PDF preview is not supported on mobile.<br />Use the buttons below.</p>
+              <p className="text-sm">PDF preview is not supported on mobile.<br />Use the buttons below.</p>
               <div className="flex items-center justify-center gap-1 bg-white/10 rounded-lg p-1 mx-auto w-fit">
                 {TEMPLATES.map((tpl) => (
                   <button
@@ -183,8 +183,8 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
             />
           )
         ) : (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-gray-300">
-            <FileText className="h-12 w-12 text-gray-500" />
+          <div className="flex flex-col items-center justify-center h-full gap-3 text-black">
+            <FileText className="h-12 w-12 text-black" />
             <p className="text-sm">No PDF generated yet</p>
             <button onClick={generate} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">
               Generate PDF
@@ -195,7 +195,7 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
 
       {/* Footer hint */}
       {pdfUrl && !loading && (
-        <div className="flex-shrink-0 bg-gray-900 text-gray-400 text-xs text-center py-2">
+        <div className="flex-shrink-0 bg-gray-900 text-black text-xs text-center py-2">
           Press <kbd className="bg-gray-700 text-white px-1.5 py-0.5 rounded text-xs mx-1">Enter</kbd> to print ·
           Press <kbd className="bg-gray-700 text-white px-1.5 py-0.5 rounded text-xs mx-1">Esc</kbd> to close
         </div>

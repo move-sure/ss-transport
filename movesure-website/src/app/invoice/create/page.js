@@ -12,6 +12,11 @@ import {
   RotateCcw, Clock, ChevronDown, ChevronUp,
 } from 'lucide-react';
 
+import BiltyPicker from '../../../components/invoice/bilty-picker';
+import LinkBiltyModal from '../../../components/invoice/link-bilty-modal';
+import { marksWithPkg, unlinkBilty } from '../../../components/invoice/bilty-link-api';
+import supabase from '../../utils/supabase';
+
 const InvoicePrintModal = dynamic(() => import('../../../components/invoice/invoice-print-modal'), { ssr: false });
 
 const API_BASE = 'https://api.movesure.io';
@@ -22,7 +27,12 @@ function api(path, options = {}) {
     ...options,
   }).then(async (r) => {
     const json = await r.json();
-    if (!r.ok) throw new Error(json.message || 'API error');
+    if (!r.ok) {
+      const err = new Error(json.message || 'API error');
+      err.status = r.status;
+      err.json = json; // 409 on create/edit carries existing_bills
+      throw err;
+    }
     return json.data;
   });
 }
@@ -80,9 +90,9 @@ function calcLine(line, taxType) {
   return { gross, discAmt, taxable, cgst, sgst, igst, total: taxable + cgst + sgst + igst };
 }
 
-const inp = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-colors';
+const inp = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-black placeholder-gray-600 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-colors';
 const sel = `${inp} cursor-pointer`;
-const lbl = 'block text-xs font-semibold text-gray-500 mb-1 uppercase tracking-wide';
+const lbl = 'block text-xs font-semibold text-black mb-1 uppercase tracking-wide';
 
 // ── Inventory search dropdown ──────────────────────────────────────────────
 function InventorySearch({ inventory, value, onChange, onSelect }) {
@@ -130,9 +140,9 @@ function InventorySearch({ inventory, value, onChange, onSelect }) {
   return (
     <div ref={ref} className="relative">
       <div className="relative">
-        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-black pointer-events-none" />
         <input
-          className="w-full border border-gray-200 rounded-lg pl-7 pr-7 py-2 text-sm text-gray-900 placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent"
+          className="w-full border border-gray-200 rounded-lg pl-7 pr-7 py-2 text-sm text-black placeholder-gray-600 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent"
           value={query}
           onChange={handleInput}
           onFocus={() => setOpen(true)}
@@ -140,7 +150,7 @@ function InventorySearch({ inventory, value, onChange, onSelect }) {
         />
         {query && (
           <button type="button" onMouseDown={clearSelection}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-black hover:text-black">
             <XIcon className="h-3.5 w-3.5" />
           </button>
         )}
@@ -148,7 +158,7 @@ function InventorySearch({ inventory, value, onChange, onSelect }) {
       {open && (
         <div className="absolute z-50 top-full left-0 w-72 mt-1 bg-white border border-gray-200 rounded-xl shadow-2xl max-h-52 overflow-y-auto">
           {filtered.length === 0 ? (
-            <div className="px-3 py-3 text-xs text-gray-400 text-center">
+            <div className="px-3 py-3 text-xs text-black text-center">
               No catalog match — using manual entry above
             </div>
           ) : (
@@ -156,8 +166,8 @@ function InventorySearch({ inventory, value, onChange, onSelect }) {
               <button key={item.id} type="button"
                 onMouseDown={() => handleSelect(item)}
                 className="w-full text-left px-3 py-2.5 hover:bg-blue-50 border-b border-gray-50 last:border-0 transition-colors">
-                <div className="font-medium text-gray-900 text-sm">{item.item_name}</div>
-                <div className="text-[11px] text-gray-400 mt-0.5 flex gap-2">
+                <div className="font-medium text-black text-sm">{item.item_name}</div>
+                <div className="text-[11px] text-black mt-0.5 flex gap-2">
                   {item.item_code && <span className="font-mono">{item.item_code}</span>}
                   {item.hsn_sac_code && <span>HSN: {item.hsn_sac_code}</span>}
                   <span className="text-blue-500 font-medium">GST {item.gst_rate}%</span>
@@ -172,15 +182,69 @@ function InventorySearch({ inventory, value, onChange, onSelect }) {
   );
 }
 
+// ── City search (Place of Supply) ─────────────────────────────────────────
+let citiesCache = null;
+function CitySearch({ value, onPick }) {
+  const [cities, setCities] = useState(citiesCache || []);
+  const [query, setQuery] = useState(value || '');
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => { setQuery(value || ''); }, [value]);
+  useEffect(() => {
+    if (citiesCache) return;
+    supabase.from('cities').select('city_name, city_code, state_name, state_code').order('city_name').limit(5000)
+      .then(({ data }) => { citiesCache = data || []; setCities(citiesCache); });
+  }, []);
+  useEffect(() => {
+    const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, []);
+
+  const list = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return cities.slice(0, 12);
+    const starts = cities.filter(c => c.city_name?.toLowerCase().startsWith(q) || c.city_code?.toLowerCase().startsWith(q));
+    const has = cities.filter(c => !starts.includes(c) && c.city_name?.toLowerCase().includes(q));
+    return [...starts, ...has].slice(0, 12);
+  }, [query, cities]);
+
+  const pick = (c) => { setQuery(c.city_name); setOpen(false); onPick(c.city_name, c); };
+  // typed but not picked: use the text as it is
+  const commit = () => { const t = query.trim(); if (t && t !== (value || '')) onPick(t.toUpperCase(), null); };
+
+  return (
+    <div ref={ref} className="relative">
+      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-black pointer-events-none" />
+      <input className={`${inp} pl-8`} value={query} placeholder="Search city…"
+        onChange={e => { setQuery(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(commit, 150)}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (list[0] && query.trim()) pick(list[0]); else commit(); } }} />
+      {open && list.length > 0 && (
+        <div className="absolute z-50 top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-2xl">
+          {list.map(c => (
+            <button key={`${c.city_code}-${c.city_name}`} type="button" onMouseDown={() => pick(c)}
+              className="flex w-full items-center justify-between px-3 py-2 text-left text-sm text-black hover:bg-blue-50 border-b border-gray-50">
+              <span className="font-medium">{c.city_name}</span>
+              <span className="text-[11px] text-black">{c.city_code}{c.state_name ? ` · ${c.state_name}` : ''}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Section wrapper ────────────────────────────────────────────────────────
 function Section({ title, icon: Icon, children, accent = 'blue' }) {
   const colors = { blue: 'border-blue-200 bg-blue-50/40', green: 'border-green-200 bg-green-50/40', purple: 'border-purple-200 bg-purple-50/40', orange: 'border-orange-200 bg-orange-50/40', gray: 'border-gray-200 bg-gray-50/40' };
-  const iconColors = { blue: 'text-blue-600 bg-blue-100', green: 'text-green-600 bg-green-100', purple: 'text-purple-600 bg-purple-100', orange: 'text-orange-600 bg-orange-100', gray: 'text-gray-600 bg-gray-100' };
+  const iconColors = { blue: 'text-blue-600 bg-blue-100', green: 'text-green-600 bg-green-100', purple: 'text-purple-600 bg-purple-100', orange: 'text-orange-600 bg-orange-100', gray: 'text-black bg-gray-100' };
   return (
     <div className={`rounded-xl border ${colors[accent]} overflow-hidden`}>
       <div className="flex items-center gap-2.5 px-5 py-3 border-b border-inherit bg-white/60">
         <span className={`p-1.5 rounded-lg ${iconColors[accent]}`}><Icon className="h-4 w-4" /></span>
-        <h2 className="text-sm font-bold text-gray-800">{title}</h2>
+        <h2 className="text-sm font-bold text-black">{title}</h2>
       </div>
       <div className="px-5 py-4">{children}</div>
     </div>
@@ -199,8 +263,8 @@ function Field({ label, required, children }) {
 function Row({ label, value, bold, cls }) {
   return (
     <div className="flex items-center justify-between">
-      <span className={`text-gray-600 ${bold ? 'font-semibold' : ''}`}>{label}</span>
-      <span className={`font-semibold tabular-nums ${cls || 'text-gray-900'}`}>{value}</span>
+      <span className={`text-black ${bold ? 'font-semibold' : ''}`}>{label}</span>
+      <span className={`font-semibold tabular-nums ${cls || 'text-black'}`}>{value}</span>
     </div>
   );
 }
@@ -256,6 +320,13 @@ export default function CreateInvoicePage() {
   });
 
   const [lines, setLines] = useState([{ ...EMPTY_LINE }]);
+
+  // Bilty this bill travels on (or an advance bill with no bilty yet)
+  const [biltyMode, setBiltyMode] = useState('bilty'); // 'bilty' | 'advance'
+  const [pickedBilty, setPickedBilty] = useState(null);
+  const [forceLink, setForceLink] = useState(false);
+  const [biltyLinks, setBiltyLinks] = useState([]); // active links of the invoice being edited
+  const [moveFrom, setMoveFrom] = useState(null); // link being moved to a new bilty
 
   useEffect(() => {
     Promise.all([
@@ -323,6 +394,10 @@ export default function CreateInvoicePage() {
       const data = await api(`/api/invoice/${inv.id}`);
       setEditingId(data.id);
       setEditingInvoiceNo(data.invoice_no || '');
+      setBiltyMode(data.is_advance ? 'advance' : 'bilty');
+      setPickedBilty(null);
+      setForceLink(false);
+      setBiltyLinks(data.bilty_links || []);
 
       // Tenant + series
       if (data.tenant_id) {
@@ -406,6 +481,10 @@ export default function CreateInvoicePage() {
   const resetToCreate = () => {
     setEditingId(null);
     setEditingInvoiceNo('');
+    setBiltyMode('bilty');
+    setPickedBilty(null);
+    setForceLink(false);
+    setBiltyLinks([]);
     setLines([{ ...EMPTY_LINE }]);
     setBuyer({ buyer_name: '', buyer_gstin: '', buyer_pan: '', buyer_aadhar_number: '', billing_address: '', shipping_address: '', buyer_state: '', buyer_state_code: '' });
     setReceiverId('');
@@ -416,6 +495,57 @@ export default function CreateInvoicePage() {
       po_number: '', po_date: '', notes: '', terms_and_conditions: 'Payment within 30 days.', status: 'DRAFT',
     });
     setError('');
+  };
+
+  // Opened from the list (?id=) or from a challan row (?station_bilty_id=&gr_no=&challan_no=&pvt_marks=&packages=)
+  const urlHandled = useRef(false);
+  useEffect(() => {
+    if (dataLoading || urlHandled.current) return;
+    urlHandled.current = true;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('id')) { loadForEdit({ id: q.get('id') }); return; }
+    if (q.get('station_bilty_id') || q.get('bilty_id') || q.get('gr_no')) {
+      const packages = q.get('packages') || '';
+      setPickedBilty({
+        station_bilty_id: q.get('station_bilty_id') || null,
+        bilty_id: q.get('bilty_id') || null,
+        source: q.get('source') || (q.get('bilty_id') ? 'REGULAR' : 'MANUAL'),
+        gr_no: q.get('gr_no') || '', challan_no: q.get('challan_no') || null,
+        pvt_marks: q.get('pvt_marks') || '', packages, station: q.get('station') || '', weight: q.get('weight') || ''
+      });
+      setMeta((m) => ({ ...m, pvt_marks: marksWithPkg(q.get('pvt_marks'), packages) || m.pvt_marks }));
+      setShowRecent(false);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataLoading]);
+
+  // A picked bilty fills GR / challan, and pvt marks / e-way bill when still empty
+  useEffect(() => {
+    if (!pickedBilty) return;
+    setMeta((m) => ({
+      ...m,
+      gr_no: pickedBilty.gr_no || m.gr_no,
+      challan_no: pickedBilty.challan_no || m.challan_no,
+      pvt_marks: marksWithPkg(pickedBilty.pvt_marks, pickedBilty.packages) || m.pvt_marks, // e.g. MK/17
+      e_way_bill: m.e_way_bill || pickedBilty.e_way_bill || ''
+    }));
+  }, [pickedBilty]);
+
+  const refreshLinks = async () => {
+    try {
+      const data = await api(`/api/invoice/${editingId}`);
+      setBiltyLinks(data.bilty_links || []);
+      setMeta((m) => ({ ...m, gr_no: data.gr_no || '', challan_no: data.challan_no || '' })); // new GR after a move
+    } catch { /* keep the old list */ }
+  };
+
+  const handleUnlink = async (link) => {
+    const reason = window.prompt(`Unlink bilty ${link.gr_no} from ${editingInvoiceNo}?\n\nReason:`, 'wrong bilty');
+    if (reason === null) return;
+    const r = await unlinkBilty(editingId, link.id || link.link_id, { by: user?.id, reason });
+    if (!r.ok) { setError(r.message); return; }
+    try { const data = await api(`/api/invoice/${editingId}`); setBiltyLinks(data.bilty_links || []); }
+    catch { setBiltyLinks((ls) => ls.filter((l) => (l.id || l.link_id) !== (link.id || link.link_id))); }
   };
 
   const handleTenantChange = (id) => {
@@ -501,6 +631,19 @@ export default function CreateInvoicePage() {
     ...buyer,
     ...meta,
     ...(isEdit ? { updated_by: user?.id } : { created_by: user?.id }),
+    is_advance: biltyMode === 'advance',
+    ...(biltyMode === 'bilty' && pickedBilty ? {
+      link_bilty: {
+        ...(pickedBilty.station_bilty_id ? { station_bilty_id: pickedBilty.station_bilty_id }
+          : pickedBilty.bilty_id ? { bilty_id: pickedBilty.bilty_id }
+          : { gr_no: pickedBilty.gr_no, source: pickedBilty.source || 'MANUAL' }),
+        challan_no: pickedBilty.challan_no || undefined,
+        link_type: 'DIRECT',
+        ...(isEdit ? { linked_by: user?.id } : {}),
+      },
+      force_link: forceLink,
+      fill_bilty_parties: true,
+    } : {}),
     line_items: lines.map(l => ({
       item_name: l.item_name,
       inventory_item_id: l.inventory_item_id || undefined,
@@ -512,7 +655,7 @@ export default function CreateInvoicePage() {
       weight: l.weight ? parseFloat(l.weight) : undefined,
       pvt_marks: meta.pvt_marks || l.pvt_marks || undefined,
       discount_percent: parseFloat(l.discount_percent) || 0,
-      gst_rate: parseFloat(l.gst_rate) || 18,
+      gst_rate: l.gst_rate === '' || l.gst_rate == null ? 18 : parseFloat(l.gst_rate),
       cess_rate: parseFloat(l.cess_rate) || 0,
     })),
   });
@@ -569,16 +712,34 @@ export default function CreateInvoicePage() {
     total_amount:    totals.grandTotal,
   });
 
+  // Create / edit. On 409 (bilty already has bills) nothing was saved: ask, then resend with force_link.
+  const saveInvoice = async () => {
+    const send = (force) => {
+      const body = { ...buildBody(!!editingId), ...(force ? { force_link: true } : {}) };
+      return editingId
+        ? api(`/api/invoice/${editingId}/edit`, { method: 'PUT', body: JSON.stringify(body) })
+        : api('/api/invoice/create', { method: 'POST', body: JSON.stringify(body) });
+    };
+    try {
+      return await send(false);
+    } catch (e) {
+      if (e.status !== 409 || !pickedBilty) throw e;
+      const existing = (e.json?.existing_bills || []).map(b => `${b.invoice_no} (${(b.seller_name || '').trim()})`).join(', ');
+      if (!window.confirm(`${e.message}\n\nExisting: ${existing || '-'}\n\nAdd this bill on the same bilty anyway?\n(Cancel = pick another bilty)`)) {
+        setPickedBilty(null);
+        throw new Error('Not saved: pick another bilty, or save as an advance bill.');
+      }
+      setForceLink(true);
+      return await send(true);
+    }
+  };
+
   const handleSave = async () => {
     const err = validate(); if (err) { setError(err); return; }
     setSaving(true); setError('');
     try {
-      if (editingId) {
-        await api(`/api/invoice/${editingId}/edit`, { method: 'PUT', body: JSON.stringify(buildBody(true)) });
-        loadRecent();
-      } else {
-        await api('/api/invoice/create', { method: 'POST', body: JSON.stringify(buildBody()) });
-      }
+      await saveInvoice();
+      if (editingId) loadRecent();
       router.push('/invoice');
     } catch (err) { setError(err.message); }
     finally { setSaving(false); }
@@ -588,13 +749,8 @@ export default function CreateInvoicePage() {
     const err = validate(); if (err) { setError(err); return; }
     setSaving(true); setError('');
     try {
-      let result;
-      if (editingId) {
-        result = await api(`/api/invoice/${editingId}/edit`, { method: 'PUT', body: JSON.stringify(buildBody(true)) });
-        loadRecent();
-      } else {
-        result = await api('/api/invoice/create', { method: 'POST', body: JSON.stringify(buildBody()) });
-      }
+      const result = await saveInvoice();
+      if (editingId) loadRecent();
       setInvoiceResult(buildPdfResult(result));
       setShowPrint(true);
     } catch (err) { setError(err.message); }
@@ -603,12 +759,12 @@ export default function CreateInvoicePage() {
 
   if (dataLoading) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-gray-50 text-black">
         <Navbar />
         <div className="flex items-center justify-center h-[80vh]">
           <div className="text-center">
             <Loader2 className="h-10 w-10 text-blue-500 animate-spin mx-auto mb-3" />
-            <p className="text-gray-500 text-sm">Loading invoice data...</p>
+            <p className="text-black text-sm">Loading invoice data...</p>
           </div>
         </div>
       </div>
@@ -616,7 +772,7 @@ export default function CreateInvoicePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen bg-gray-100 text-black">
       <Navbar />
 
       {/* Print modal */}
@@ -628,13 +784,13 @@ export default function CreateInvoicePage() {
           <div className="w-full px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <button type="button" onClick={() => router.push('/invoice')}
-                className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500 transition-colors">
+                className="p-1.5 hover:bg-gray-100 rounded-lg text-black transition-colors">
                 <ChevronLeft className="h-5 w-5" />
               </button>
               <div>
                 {editingId ? (
                   <>
-                    <h1 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <h1 className="text-base font-bold text-black flex items-center gap-2">
                       <Pencil className="h-4 w-4 text-amber-500" />
                       Editing Invoice
                       <span className="font-mono text-amber-600 text-sm">{editingInvoiceNo}</span>
@@ -645,8 +801,8 @@ export default function CreateInvoicePage() {
                   </>
                 ) : (
                   <>
-                    <h1 className="text-base font-bold text-gray-900">Create Invoice</h1>
-                    <p className="text-[11px] text-gray-500 hidden sm:block">Fill details and save or save & print</p>
+                    <h1 className="text-base font-bold text-black">Create Invoice</h1>
+                    <p className="text-[11px] text-black hidden sm:block">Fill details and save or save & print</p>
                   </>
                 )}
               </div>
@@ -656,14 +812,14 @@ export default function CreateInvoicePage() {
             <div className="flex items-center gap-2 flex-1 max-w-2xl">
               <div className="flex-1">
                 <select value={tenantId} onChange={e => handleTenantChange(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400">
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-black bg-white focus:outline-none focus:ring-2 focus:ring-blue-400">
                   <option value="">Select Tenant *</option>
                   {tenants.map(t => <option key={t.id} value={t.id}>{t.company_name}</option>)}
                 </select>
               </div>
               <div className="flex-1">
                 <select value={seriesId} onChange={e => setSeriesId(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400">
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-black bg-white focus:outline-none focus:ring-2 focus:ring-blue-400">
                   <option value="">Auto Series</option>
                   {filteredSeries.map(s => {
                     const preview = [s.prefix, s.financial_year, String(s.current_number || 1).padStart(s.digits || 4, '0')].filter(Boolean).join('/');
@@ -685,7 +841,7 @@ export default function CreateInvoicePage() {
                 </button>
                 {taxTypeOverride && (
                   <button type="button" onClick={() => setTaxTypeOverride(null)} title="Reset to auto-detected (based on state codes)"
-                    className="text-[10px] px-1.5 py-1 text-gray-400 hover:text-gray-600">
+                    className="text-[10px] px-1.5 py-1 text-black hover:text-black">
                     Auto
                   </button>
                 )}
@@ -730,8 +886,8 @@ export default function CreateInvoicePage() {
             >
               <div className="flex items-center gap-2.5">
                 <Clock className="h-4 w-4 text-blue-500" />
-                <span className="text-sm font-bold text-gray-800">All Invoices</span>
-                <span className="text-xs text-gray-400">— click any to edit</span>
+                <span className="text-sm font-bold text-black">All Invoices</span>
+                <span className="text-xs text-black">— click any to edit</span>
                 {editingId && (
                   <span className="inline-flex items-center gap-1 text-[11px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-semibold">
                     <Pencil className="h-3 w-3" /> Editing {editingInvoiceNo}
@@ -741,12 +897,12 @@ export default function CreateInvoicePage() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={e => { e.stopPropagation(); loadRecent(); }}
-                  className="p-1 hover:bg-gray-100 rounded text-gray-400"
+                  className="p-1 hover:bg-gray-100 rounded text-black"
                   title="Refresh"
                 >
                   <RotateCcw className={`h-3.5 w-3.5 ${recentLoading ? 'animate-spin' : ''}`} />
                 </button>
-                {showRecent ? <ChevronUp className="h-4 w-4 text-gray-400" /> : <ChevronDown className="h-4 w-4 text-gray-400" />}
+                {showRecent ? <ChevronUp className="h-4 w-4 text-black" /> : <ChevronDown className="h-4 w-4 text-black" />}
               </div>
             </button>
 
@@ -755,15 +911,15 @@ export default function CreateInvoicePage() {
                 {/* Search */}
                 <div className="px-4 py-2 border-b border-gray-50">
                   <div className="relative max-w-xs">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-black pointer-events-none" />
                     <input
-                      className="w-full border border-gray-200 rounded-lg pl-8 pr-7 py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                      className="w-full border border-gray-200 rounded-lg pl-8 pr-7 py-1.5 text-sm text-black placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-400"
                       placeholder="Search invoice no., buyer or pvt marks…"
                       value={recentSearch}
                       onChange={e => setRecentSearch(e.target.value)}
                     />
                     {recentSearch && (
-                      <button onClick={() => setRecentSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400">
+                      <button onClick={() => setRecentSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-black">
                         <XIcon className="h-3.5 w-3.5" />
                       </button>
                     )}
@@ -776,7 +932,7 @@ export default function CreateInvoicePage() {
                     <Loader2 className="h-6 w-6 text-blue-400 animate-spin" />
                   </div>
                 ) : filteredRecent.length === 0 ? (
-                  <div className="text-center py-6 text-sm text-gray-400">No invoices found</div>
+                  <div className="text-center py-6 text-sm text-black">No invoices found</div>
                 ) : (
                   <div className="divide-y divide-gray-50 max-h-96 overflow-y-auto">
                     {filteredRecent.map(inv => {
@@ -791,25 +947,25 @@ export default function CreateInvoicePage() {
                           {editLoading && editingId === inv.id ? (
                             <Loader2 className="h-4 w-4 text-blue-500 animate-spin flex-shrink-0" />
                           ) : (
-                            <Pencil className={`h-4 w-4 flex-shrink-0 ${isActive ? 'text-amber-500' : 'text-gray-300'}`} />
+                            <Pencil className={`h-4 w-4 flex-shrink-0 ${isActive ? 'text-amber-500' : 'text-black'}`} />
                           )}
                           <span className="font-mono text-xs text-blue-700 font-semibold w-36 flex-shrink-0">{inv.invoice_no || '—'}</span>
-                          <span className="text-sm text-gray-800 font-medium flex-1 truncate">{inv.buyer_name || '—'}</span>
+                          <span className="text-sm text-black font-medium flex-1 truncate">{inv.buyer_name || '—'}</span>
                           {inv.pvt_marks && (
                             <span className="text-[11px] font-mono font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full flex-shrink-0 hidden md:inline-block">
                               {inv.pvt_marks}
                             </span>
                           )}
-                          <span className="text-xs text-gray-400 flex-shrink-0 hidden sm:block">
+                          <span className="text-xs text-black flex-shrink-0 hidden sm:block">
                             {inv.invoice_date ? new Date(inv.invoice_date).toLocaleDateString('en-GB') : ''}
                           </span>
-                          <span className="text-sm font-semibold text-gray-700 flex-shrink-0 tabular-nums">
+                          <span className="text-sm font-semibold text-black flex-shrink-0 tabular-nums">
                             ₹{Number(inv.total_amount || 0).toLocaleString('en-IN')}
                           </span>
                           <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold flex-shrink-0 ${
                             inv.status === 'CANCELLED' ? 'bg-red-100 text-red-600' :
                             inv.status === 'SENT' ? 'bg-blue-100 text-blue-600' :
-                            'bg-gray-100 text-gray-500'
+                            'bg-gray-100 text-black'
                           }`}>{inv.status || 'DRAFT'}</span>
                         </button>
                       );
@@ -819,6 +975,21 @@ export default function CreateInvoicePage() {
               </div>
             )}
           </div>
+
+          {/* Bilty this bill is for (or advance bill) */}
+          <BiltyPicker
+            mode={biltyMode} setMode={setBiltyMode}
+            picked={pickedBilty} setPicked={setPickedBilty} setForceLink={setForceLink}
+            pvtMarks={meta.pvt_marks} sellerName={seller.seller_name}
+            links={biltyLinks} onUnlink={editingId ? handleUnlink : null} onMove={editingId ? setMoveFrom : null} isEdit={!!editingId}
+          />
+          {moveFrom && editingId && (
+            <LinkBiltyModal
+              invoice={{ id: editingId, invoice_no: editingInvoiceNo, seller_name: seller.seller_name, buyer_name: buyer.buyer_name, pvt_marks: meta.pvt_marks }}
+              userId={user?.id} moveFrom={moveFrom}
+              onClose={() => setMoveFrom(null)} onLinked={() => refreshLinks()}
+            />
+          )}
 
           {/* Row 1: Seller | Buyer | Settings */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -881,7 +1052,16 @@ export default function CreateInvoicePage() {
                   </select>
                 </Field>
                 <Field label="Place of Supply (City)">
-                  <input className={inp} value={meta.place_of_supply} onChange={e => setMeta(m => ({ ...m, place_of_supply: e.target.value }))} placeholder="e.g. Lucknow, Kanpur" />
+                  <CitySearch value={meta.place_of_supply} onPick={(city, c) => {
+                    setMeta(m => ({ ...m, place_of_supply: city }));
+                    // the place of supply becomes the billing address (old address removed)
+                    setBuyer(b => ({
+                      ...b,
+                      billing_address: city,
+                      buyer_state: b.buyer_state || c?.state_name || '',
+                      buyer_state_code: b.buyer_state_code || c?.state_code || '',
+                    }));
+                  }} />
                 </Field>
                 <Field label="Pvt Marks / Lot No.">
                   <input className={inp} value={meta.pvt_marks} onChange={e => setMeta(m => ({ ...m, pvt_marks: e.target.value }))} placeholder="e.g. LOT-A, BATCH-01" />
@@ -900,35 +1080,11 @@ export default function CreateInvoicePage() {
                 </Field>
                 <label className="flex items-center gap-2 cursor-pointer mt-1">
                   <input type="checkbox" checked={meta.is_reverse_charge} onChange={e => setMeta(m => ({ ...m, is_reverse_charge: e.target.checked }))} className="h-4 w-4 rounded text-blue-600" />
-                  <span className="text-xs text-gray-700 font-medium">Reverse Charge Applicable</span>
+                  <span className="text-xs text-black font-medium">Reverse Charge Applicable</span>
                 </label>
               </div>
             </Section>
           </div>
-
-          {/* Transport */}
-          <Section title="Transport & Reference" icon={Truck} accent="orange">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              <Field label="Transport Name">
-                <input className={inp} value={meta.transport_name} onChange={e => setMeta(m => ({ ...m, transport_name: e.target.value }))} placeholder="Shree Ganesh Transport" />
-              </Field>
-              <Field label="GR Number">
-                <input className={inp} value={meta.gr_no} onChange={e => setMeta(m => ({ ...m, gr_no: e.target.value }))} placeholder="A00123" />
-              </Field>
-              <Field label="Challan No">
-                <input className={inp} value={meta.challan_no} onChange={e => setMeta(m => ({ ...m, challan_no: e.target.value }))} />
-              </Field>
-              <Field label="PO Number">
-                <input className={inp} value={meta.po_number} onChange={e => setMeta(m => ({ ...m, po_number: e.target.value }))} placeholder="PO/2024/001" />
-              </Field>
-              <Field label="PO Date">
-                <input className={inp} type="date" value={meta.po_date} onChange={e => setMeta(m => ({ ...m, po_date: e.target.value }))} />
-              </Field>
-              <Field label="E-Way Bill No">
-                <input className={inp} value={meta.e_way_bill} onChange={e => setMeta(m => ({ ...m, e_way_bill: e.target.value }))} placeholder="1234567890123" />
-              </Field>
-            </div>
-          </Section>
 
           {/* Line Items */}
           <Section title="Line Items" icon={Package} accent="gray">
@@ -949,15 +1105,15 @@ export default function CreateInvoicePage() {
                   </select>
                 </div>
               ) : (
-                <span className="text-xs text-gray-500 whitespace-nowrap">{quickBoxSize} pcs/box</span>
+                <span className="text-xs text-black whitespace-nowrap">{quickBoxSize} pcs/box</span>
               )}
               <div className="w-28">
                 <input className={inp} type="number" min={0} step="1" placeholder="Boxes"
                   value={quickBoxes} onChange={e => setQuickBoxes(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addQuickItem(); } }} />
               </div>
-              <span className="text-xs text-gray-500">
-                = <span className="font-semibold text-gray-800">{quickPcs || 0}</span> {quickPreset?.unit} · HSN {quickPreset?.hsn_sac_code} · GST {quickPreset?.gst_rate}%
+              <span className="text-xs text-black">
+                = <span className="font-semibold text-black">{quickPcs || 0}</span> {quickPreset?.unit} · HSN {quickPreset?.hsn_sac_code} · GST {quickPreset?.gst_rate}%
                 {quickPreset?.default_rate ? <> · ₹{quickPreset.default_rate}/pcs</> : null}
               </span>
               <button type="button" onClick={addQuickItem} disabled={!quickBoxes || (parseFloat(quickBoxes) || 0) <= 0}
@@ -969,7 +1125,7 @@ export default function CreateInvoicePage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr className="bg-gray-100 text-gray-600 text-xs uppercase tracking-wide">
+                  <tr className="bg-gray-100 text-black text-xs uppercase tracking-wide">
                     <th className="text-left px-2 py-2 font-semibold w-6 rounded-tl-lg">#</th>
                     <th className="text-left px-2 py-2 font-semibold" style={{ minWidth: 180 }}>Search / Item Name</th>
                     <th className="text-left px-2 py-2 font-semibold w-24">HSN/SAC</th>
@@ -988,7 +1144,7 @@ export default function CreateInvoicePage() {
                     const c = calcLine(line, taxType);
                     return (
                       <tr key={i} className="bg-white hover:bg-blue-50/20 transition-colors">
-                        <td className="px-2 py-2 text-gray-400 text-xs font-mono text-center">{i + 1}</td>
+                        <td className="px-2 py-2 text-black text-xs font-mono text-center">{i + 1}</td>
                         <td className="px-1 py-2" style={{ minWidth: 200 }}>
                           {/* Searchable inventory */}
                           <InventorySearch
@@ -1024,8 +1180,8 @@ export default function CreateInvoicePage() {
                           <input className={inp} type="number" min={0} step="0.001" value={line.weight} onChange={e => setLine(i, 'weight', e.target.value)} placeholder="kg" />
                         </td>
                         <td className="px-2 py-2 text-right">
-                          <div className="text-sm font-semibold text-gray-900">₹{c.total.toFixed(2)}</div>
-                          <div className="text-[10px] text-gray-400">
+                          <div className="text-sm font-semibold text-black">₹{c.total.toFixed(2)}</div>
+                          <div className="text-[10px] text-black">
                             {taxType === 'INTER'
                               ? `IGST ₹${c.igst.toFixed(2)}`
                               : `C+S ₹${(c.cgst + c.sgst).toFixed(2)}`}
@@ -1061,6 +1217,30 @@ export default function CreateInvoicePage() {
                 <Field label="Terms & Conditions">
                   <textarea className={inp} rows={3} value={meta.terms_and_conditions} onChange={e => setMeta(m => ({ ...m, terms_and_conditions: e.target.value }))} />
                 </Field>
+
+                {/* Transport & Reference (compact) */}
+                <div className="rounded-lg border border-orange-200 bg-orange-50/40 p-3">
+                  <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-black mb-2">
+                    <Truck className="h-3.5 w-3.5 text-orange-600" /> Transport &amp; Reference
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {[
+                      ['Transport', 'transport_name', 'text', 'SS TRANSPORT'],
+                      ['GR No', 'gr_no', 'text', 'A00123'],
+                      ['Challan', 'challan_no', 'text', ''],
+                      ['E-Way Bill', 'e_way_bill', 'text', '12 digits'],
+                      ['PO No', 'po_number', 'text', ''],
+                      ['PO Date', 'po_date', 'date', ''],
+                    ].map(([label, key, type, ph]) => (
+                      <label key={key} className="block">
+                        <span className="block text-[10px] font-semibold uppercase text-black mb-0.5">{label}</span>
+                        <input type={type} value={meta[key] || ''} placeholder={ph}
+                          onChange={e => setMeta(m => ({ ...m, [key]: e.target.value }))}
+                          className="w-full border border-gray-200 rounded-md px-2 py-1 text-xs text-black bg-white focus:outline-none focus:ring-2 focus:ring-orange-300" />
+                      </label>
+                    ))}
+                  </div>
+                </div>
               </div>
             </Section>
 
@@ -1079,7 +1259,7 @@ export default function CreateInvoicePage() {
                     </>
                   )}
                 </div>
-                {totals.roundOff !== 0 && <Row label="Round Off" value={`₹${totals.roundOff.toFixed(2)}`} cls="text-gray-400" />}
+                {totals.roundOff !== 0 && <Row label="Round Off" value={`₹${totals.roundOff.toFixed(2)}`} cls="text-black" />}
                 <div className="border-t-2 border-blue-200 pt-3 mt-2">
                   <div className="flex items-center justify-between bg-blue-600 text-white rounded-xl px-4 py-3">
                     <span className="font-bold text-base">Total Amount</span>
@@ -1093,12 +1273,12 @@ export default function CreateInvoicePage() {
           {/* Bottom buttons */}
           <div className="flex justify-end gap-3 pb-6">
             <button type="button" onClick={() => router.push('/invoice')}
-              className="px-5 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
+              className="px-5 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-black hover:bg-gray-50 transition-colors">
               Cancel
             </button>
             {editingId && (
               <button type="button" onClick={resetToCreate}
-                className="flex items-center gap-2 border border-gray-300 text-gray-700 px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors">
+                className="flex items-center gap-2 border border-gray-300 text-black px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors">
                 <RotateCcw className="h-4 w-4" /> New Invoice
               </button>
             )}

@@ -62,7 +62,7 @@ function Toast({ msg, type, onClose }) {
 function Field({ label, required, children }) {
   return (
     <div>
-      <label className="block text-xs font-semibold text-gray-600 mb-1">
+      <label className="block text-xs font-semibold text-black mb-1">
         {label}{required && <span className="text-red-500 ml-0.5">*</span>}
       </label>
       {children}
@@ -70,7 +70,7 @@ function Field({ label, required, children }) {
   );
 }
 
-const inputCls = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent';
+const inputCls = 'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-black placeholder-gray-600 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent';
 const selectCls = `${inputCls}`;
 
 // ─── Tenant Tab ─────────────────────────────────────────────────────────────
@@ -143,7 +143,7 @@ function TenantTab({ toast, userId }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <p className="text-sm text-gray-500">Companies that issue invoices (usually set up once)</p>
+        <p className="text-sm text-black">Companies that issue invoices (usually set up once)</p>
         <button onClick={openCreate} className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
           <Plus className="h-4 w-4" /> Add Tenant
         </button>
@@ -154,12 +154,12 @@ function TenantTab({ toast, userId }) {
           {list.map(t => (
             <div key={t.id} className="flex items-center justify-between bg-white border border-gray-200 rounded-xl px-4 py-3 shadow-sm">
               <div>
-                <p className="text-sm font-semibold text-gray-800">{t.company_name}</p>
-                <p className="text-xs text-gray-500">{t.gstin || 'No GSTIN'} · {t.city || ''} {t.state || ''}</p>
+                <p className="text-sm font-semibold text-black">{t.company_name}</p>
+                <p className="text-xs text-black">{t.gstin || 'No GSTIN'} · {t.city || ''} {t.state || ''}</p>
               </div>
               <div className="flex items-center gap-2">
                 {!t.is_active && <span className="text-[10px] bg-red-100 text-red-600 rounded-full px-2 py-0.5">Inactive</span>}
-                <button onClick={() => openEdit(t)} className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500"><Pencil className="h-4 w-4" /></button>
+                <button onClick={() => openEdit(t)} className="p-1.5 hover:bg-gray-100 rounded-lg text-black"><Pencil className="h-4 w-4" /></button>
                 <button onClick={() => handleDelete(t.id)} className="p-1.5 hover:bg-red-50 rounded-lg text-red-400"><Trash2 className="h-4 w-4" /></button>
               </div>
             </div>
@@ -329,7 +329,7 @@ function SeriesTab({ toast, userId }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <p className="text-sm text-gray-500">Controls invoice number generation (e.g. INV/2024-25/0001)</p>
+        <p className="text-sm text-black">Controls invoice number generation (e.g. INV/2024-25/0001)</p>
         <button onClick={openCreate} className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
           <Plus className="h-4 w-4" /> Add Series
         </button>
@@ -342,13 +342,13 @@ function SeriesTab({ toast, userId }) {
             return (
               <div key={s.id} className="flex items-center justify-between bg-white border border-gray-200 rounded-xl px-4 py-3 shadow-sm">
                 <div>
-                  <p className="text-sm font-semibold text-gray-800">{s.series_name}
+                  <p className="text-sm font-semibold text-black">{s.series_name}
                     {s.is_default && <span className="ml-2 text-[10px] bg-blue-100 text-blue-600 rounded-full px-2 py-0.5">Default</span>}
                   </p>
-                  <p className="text-xs text-gray-500">{tenantName(s.tenant_id)} · Preview: <span className="font-mono">{preview}</span></p>
+                  <p className="text-xs text-black">{tenantName(s.tenant_id)} · Preview: <span className="font-mono">{preview}</span></p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button onClick={() => openEdit(s)} className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500"><Pencil className="h-4 w-4" /></button>
+                  <button onClick={() => openEdit(s)} className="p-1.5 hover:bg-gray-100 rounded-lg text-black"><Pencil className="h-4 w-4" /></button>
                   <button onClick={() => handleDelete(s.id)} className="p-1.5 hover:bg-red-50 rounded-lg text-red-400"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </div>
@@ -388,7 +388,7 @@ function SeriesTab({ toast, userId }) {
               <Field label="">
                 <label className="flex items-center gap-2 mt-5 cursor-pointer">
                   <input type="checkbox" checked={form.is_default} onChange={set('is_default')} className="h-4 w-4 rounded text-blue-600" />
-                  <span className="text-sm text-gray-700">Set as default series</span>
+                  <span className="text-sm text-black">Set as default series</span>
                 </label>
               </Field>
             </div>
@@ -490,7 +490,7 @@ function ReceiversTab({ toast, userId }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <p className="text-sm text-gray-500">Customers / companies that receive invoices from you</p>
+        <p className="text-sm text-black">Customers / companies that receive invoices from you</p>
         <button onClick={openCreate} className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
           <Plus className="h-4 w-4" /> Add Receiver
         </button>
@@ -501,15 +501,15 @@ function ReceiversTab({ toast, userId }) {
           {list.map(r => (
             <div key={r.id} className="flex items-center justify-between bg-white border border-gray-200 rounded-xl px-4 py-3 shadow-sm">
               <div>
-                <p className="text-sm font-semibold text-gray-800">{r.company_name}</p>
-                <p className="text-xs text-gray-500">
+                <p className="text-sm font-semibold text-black">{r.company_name}</p>
+                <p className="text-xs text-black">
                   {r.gstin || 'No GSTIN'} · {r.billing_city || ''} {r.billing_state || ''}
                   {r.contact_person ? ` · ${r.contact_person}` : ''}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 {!r.is_active && <span className="text-[10px] bg-red-100 text-red-600 rounded-full px-2 py-0.5">Inactive</span>}
-                <button onClick={() => openEdit(r)} className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500"><Pencil className="h-4 w-4" /></button>
+                <button onClick={() => openEdit(r)} className="p-1.5 hover:bg-gray-100 rounded-lg text-black"><Pencil className="h-4 w-4" /></button>
                 <button onClick={() => handleDelete(r.id)} className="p-1.5 hover:bg-red-50 rounded-lg text-red-400"><Trash2 className="h-4 w-4" /></button>
               </div>
             </div>
@@ -575,7 +575,7 @@ function ReceiversTab({ toast, userId }) {
 
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={sameAsBilling} onChange={e => setSameAsBilling(e.target.checked)} className="h-4 w-4 rounded text-blue-600" />
-              <span className="text-sm text-gray-700">Shipping address same as billing</span>
+              <span className="text-sm text-black">Shipping address same as billing</span>
             </label>
 
             {!sameAsBilling && (
@@ -692,7 +692,7 @@ function InventoryTab({ toast, userId }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <p className="text-sm text-gray-500">Products or services that appear as line items on invoices</p>
+        <p className="text-sm text-black">Products or services that appear as line items on invoices</p>
         <button onClick={openCreate} className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
           <Plus className="h-4 w-4" /> Add Item
         </button>
@@ -703,18 +703,18 @@ function InventoryTab({ toast, userId }) {
           {list.map(item => (
             <div key={item.id} className="flex items-center justify-between bg-white border border-gray-200 rounded-xl px-4 py-3 shadow-sm">
               <div>
-                <p className="text-sm font-semibold text-gray-800">
+                <p className="text-sm font-semibold text-black">
                   {item.item_name}
-                  {item.item_code && <span className="ml-2 text-[10px] text-gray-400 font-mono">{item.item_code}</span>}
+                  {item.item_code && <span className="ml-2 text-[10px] text-black font-mono">{item.item_code}</span>}
                 </p>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-black">
                   {item.item_type} · {item.unit_of_measurement} · HSN/SAC: {item.hsn_sac_code || '—'} · GST: {item.gst_rate}%
                   {item.default_rate ? ` · ₹${item.default_rate}` : ''}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 {!item.is_active && <span className="text-[10px] bg-red-100 text-red-600 rounded-full px-2 py-0.5">Inactive</span>}
-                <button onClick={() => openEdit(item)} className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500"><Pencil className="h-4 w-4" /></button>
+                <button onClick={() => openEdit(item)} className="p-1.5 hover:bg-gray-100 rounded-lg text-black"><Pencil className="h-4 w-4" /></button>
                 <button onClick={() => handleDelete(item.id)} className="p-1.5 hover:bg-red-50 rounded-lg text-red-400"><Trash2 className="h-4 w-4" /></button>
               </div>
             </div>
@@ -762,7 +762,7 @@ function InventoryTab({ toast, userId }) {
               <Field label="">
                 <label className="flex items-center gap-2 mt-5 cursor-pointer">
                   <input type="checkbox" checked={form.is_tax_inclusive} onChange={set('is_tax_inclusive')} className="h-4 w-4 rounded text-blue-600" />
-                  <span className="text-sm text-gray-700">Rate includes GST</span>
+                  <span className="text-sm text-black">Rate includes GST</span>
                 </label>
               </Field>
             </div>
@@ -790,8 +790,8 @@ function Modal({ title, onClose, children }) {
     <div className="fixed inset-0 z-40 bg-black/40 flex items-start justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mt-6 mb-6">
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h3 className="text-base font-bold text-gray-800">{title}</h3>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400"><X className="h-5 w-5" /></button>
+          <h3 className="text-base font-bold text-black">{title}</h3>
+          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg text-black"><X className="h-5 w-5" /></button>
         </div>
         <div className="px-6 py-4 max-h-[75vh] overflow-y-auto">{children}</div>
       </div>
@@ -800,7 +800,7 @@ function Modal({ title, onClose, children }) {
 }
 
 function SectionHeader({ children }) {
-  return <p className="text-xs font-bold text-gray-500 uppercase tracking-wider pt-1">{children}</p>;
+  return <p className="text-xs font-bold text-black uppercase tracking-wider pt-1">{children}</p>;
 }
 
 function Spinner() {
@@ -813,7 +813,7 @@ function Spinner() {
 
 function Empty({ label }) {
   return (
-    <div className="text-center py-10 text-sm text-gray-400">{label}</div>
+    <div className="text-center py-10 text-sm text-black">{label}</div>
   );
 }
 
@@ -840,7 +840,7 @@ export default function InvoiceSetupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 text-black">
       <Navbar />
       <Toast msg={toastMsg} type={toastType} onClose={() => setToastMsg('')} />
 
@@ -849,13 +849,13 @@ export default function InvoiceSetupPage() {
         <div className="flex items-center gap-3 mb-6">
           <button
             onClick={() => router.push('/invoice')}
-            className="p-1.5 hover:bg-gray-200 rounded-lg text-gray-500 transition-colors"
+            className="p-1.5 hover:bg-gray-200 rounded-lg text-black transition-colors"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div>
-            <h1 className="text-xl font-bold text-gray-900">Invoice Setup</h1>
-            <p className="text-xs text-gray-500">Configure tenants, series, receivers, and inventory before creating invoices</p>
+            <h1 className="text-xl font-bold text-black">Invoice Setup</h1>
+            <p className="text-xs text-black">Configure tenants, series, receivers, and inventory before creating invoices</p>
           </div>
         </div>
 
@@ -868,7 +868,7 @@ export default function InvoiceSetupPage() {
               className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap flex-1 justify-center ${
                 activeTab === id
                   ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50'
+                  : 'text-black hover:text-black hover:bg-gray-50'
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -880,11 +880,11 @@ export default function InvoiceSetupPage() {
         {/* Tab description */}
         <div className="mb-4">
           {TABS.filter(t => t.id === activeTab).map(({ label, desc, icon: Icon }) => (
-            <div key={label} className="flex items-center gap-2 text-sm text-gray-600">
+            <div key={label} className="flex items-center gap-2 text-sm text-black">
               <Icon className="h-4 w-4 text-blue-500" />
               <span className="font-medium">{label}</span>
-              <span className="text-gray-400">·</span>
-              <span className="text-gray-500">{desc}</span>
+              <span className="text-black">·</span>
+              <span className="text-black">{desc}</span>
             </div>
           ))}
         </div>

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Navbar from '../../components/dashboard/navbar';
+import { TEMPLATES as INVOICE_TEMPLATES, getTemplate, templateLabel, DEFAULT_TEMPLATE } from '../../components/invoice/templates';
 import { useAuth } from '../utils/auth';
 import {
   Building2, Layers, Users, Package, Plus, Pencil, Trash2,
@@ -75,6 +76,30 @@ const selectCls = `${inputCls}`;
 
 // ─── Tenant Tab ─────────────────────────────────────────────────────────────
 
+// Sample bill in the chosen template, opened in a new tab
+async function previewTemplate(firm) {
+  const addr = [firm.address_line1, firm.address_line2, firm.city, firm.state, firm.pincode].filter(Boolean).join(', ');
+  const qty = 1600, rate = 25, taxable = qty * rate, gst = taxable * 0.05;
+  const sample = {
+    invoice_no: 'SAMPLE/0001', invoice_type: 'TAX_INVOICE', invoice_date: new Date().toISOString().slice(0, 10),
+    seller_name: firm.company_name || 'YOUR COMPANY', seller_gstin: firm.gstin || '', seller_pan: firm.pan || '',
+    seller_address: addr, seller_state: firm.state || '', seller_state_code: firm.state_code || '',
+    buyer_name: 'SAMPLE BUYER', billing_address: 'BANARAS', buyer_state: 'Uttar Pradesh', buyer_state_code: '09',
+    place_of_supply: 'BANARAS', pvt_marks: 'MK/10', gr_no: '9187', challan_no: '0430', transport_name: 'SS TRANSPORT CORPORATION',
+    bank_name: firm.bank_name || '', bank_account_no: firm.bank_account_no || '', bank_ifsc: firm.bank_ifsc || '',
+    bank_branch: firm.bank_branch || '', upi_id: firm.upi_id || '', terms_and_conditions: firm.terms_and_conditions || '',
+    line_items: [{ line_number: 1, item_name: 'CYCLE FRAME LOCKS', hsn_sac_code: '8714', quantity: qty, unit: 'PCS', rate,
+      taxable_amount: taxable, gst_rate: 5, cgst_amount: gst / 2, sgst_amount: gst / 2, igst_amount: 0, total_amount: taxable + gst }],
+    taxable_amount: taxable, total_cgst: gst / 2, total_sgst: gst / 2, total_igst: 0, round_off: 0, total_amount: Math.round(taxable + gst),
+  };
+  try {
+    const pdf = await getTemplate(firm.print_template).render(sample, { showQr: true });
+    window.open(URL.createObjectURL(pdf.output('blob')), '_blank');
+  } catch (err) {
+    alert('Preview failed: ' + err.message);
+  }
+}
+
 function TenantTab({ toast, userId }) {
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -86,9 +111,11 @@ function TenantTab({ toast, userId }) {
     city:'', state:'', state_code:'', pincode:'', mobile:'', alternate_mobile:'', email:'',
     website:'', bank_name:'', bank_account_no:'', bank_ifsc:'', bank_branch:'', upi_id:'',
     invoice_prefix:'INV', default_payment_terms:30, default_tax_type:'INTRA',
-    default_notes:'', terms_and_conditions:'',
+    default_notes:'', terms_and_conditions:'', print_template: DEFAULT_TEMPLATE,
   };
   const [form, setForm] = useState(EMPTY);
+  // print_template is saved only once the backend has it (migration 030); older backends reject unknown columns
+  const templateSupported = list.some(t => Object.prototype.hasOwnProperty.call(t, 'print_template'));
 
   const load = useCallback(() => {
     setLoading(true);
@@ -103,7 +130,7 @@ function TenantTab({ toast, userId }) {
   const openCreate = () => { setEditing(null); setForm(EMPTY); setShowForm(true); };
   const openEdit = (t) => {
     setEditing(t.id);
-    setForm({ ...EMPTY, ...t });
+    setForm({ ...EMPTY, ...t, print_template: t.print_template || DEFAULT_TEMPLATE });
     setShowForm(true);
   };
 
@@ -113,6 +140,7 @@ function TenantTab({ toast, userId }) {
     setSaving(true);
     try {
       const body = { ...form, created_by: userId };
+      if (!templateSupported) delete body.print_template;
       if (editing) {
         await api(`/api/invoice/tenants/${editing}`, { method: 'PUT', body: JSON.stringify(body) });
         toast('Tenant updated');
@@ -157,6 +185,9 @@ function TenantTab({ toast, userId }) {
                 <p className="text-sm font-semibold text-black">{t.company_name}</p>
                 <p className="text-xs text-black">{t.gstin || 'No GSTIN'} · {t.city || ''} {t.state || ''}</p>
               </div>
+              <span className="ml-auto mr-3 text-[11px] font-semibold rounded-full border border-indigo-200 bg-indigo-50 text-indigo-800 px-2 py-0.5">
+                🖨 {templateLabel(t.print_template || DEFAULT_TEMPLATE)}
+              </span>
               <div className="flex items-center gap-2">
                 {!t.is_active && <span className="text-[10px] bg-red-100 text-red-600 rounded-full px-2 py-0.5">Inactive</span>}
                 <button onClick={() => openEdit(t)} className="p-1.5 hover:bg-gray-100 rounded-lg text-black"><Pencil className="h-4 w-4" /></button>
@@ -247,6 +278,18 @@ function TenantTab({ toast, userId }) {
                 </select>
               </Field>
             </div>
+            <Field label="Invoice print template">
+              <div className="flex items-center gap-2">
+                <select className={selectCls} value={form.print_template || DEFAULT_TEMPLATE} onChange={set('print_template')}>
+                  {Object.entries(INVOICE_TEMPLATES).map(([id, t]) => <option key={id} value={id}>{t.label}</option>)}
+                </select>
+                <button type="button" onClick={() => previewTemplate(form)}
+                  className="whitespace-nowrap px-3 py-2 text-sm border border-indigo-300 text-indigo-700 rounded-lg hover:bg-indigo-50">Preview</button>
+              </div>
+              {!templateSupported && list.length > 0 && (
+                <p className="mt-1 text-[11px] text-amber-700">Not saved yet: the server needs migration 030 (print templates). Bills print in Template 1 until then.</p>
+              )}
+            </Field>
             <Field label="Default Notes">
               <textarea className={inputCls} rows={2} value={form.default_notes} onChange={set('default_notes')} />
             </Field>

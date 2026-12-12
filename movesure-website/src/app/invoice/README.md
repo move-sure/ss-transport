@@ -209,3 +209,25 @@ Frontend for the backend "Bills ↔ Bilties, challan by challan" API. It needs `
 - `bill-badges.js`: badges and chips.
 - `link-bilty-modal.js`: the link dialog and `linkWithConfirm`.
 - `challans-tab.js`, `pending-bills-tab.js`, `bilty-picker.js` and `invoice-history.js`: the screens above.
+
+---
+
+## 6. Printing without the preview (challan page)
+
+On `/invoice/challan/[no]`:
+- **🖨 Print** and **👁 Preview** buttons appear next to every bill.
+- **Print all billed (N)** prints every bill on the challan, one after another.
+- Each bill prints in its **firm's template** (`print_template`; see `components/invoice/templates`).
+
+Code: `components/invoice/print-bill.js`.
+1. `loadBillForPrint(id)` loads the bill and the firm's bank details.
+2. `printBillDirect(id)` renders the bill with `getTemplate(print_template)` and prints it from a hidden iframe.
+
+**Skipping Chrome's print dialog: a one-time setup on each billing PC.**
+1. Close all Chrome windows.
+2. Right-click the Chrome shortcut → Properties.
+3. Add ` --kiosk-printing` at the end of Target:
+   `"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing`
+4. Start Chrome from that shortcut.
+
+Print then goes straight to the **default printer**. Without the flag, Chrome shows its normal dialog. The ⓘ button next to "Print all billed" shows these steps in the app.

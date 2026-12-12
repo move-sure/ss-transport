@@ -2,12 +2,26 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ChevronLeft, RefreshCw, Loader2, Search, Lightbulb, Link2, Plus, CheckCircle, Truck } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { ChevronLeft, RefreshCw, Loader2, Search, Lightbulb, Link2, Plus, CheckCircle, Truck, Printer, Eye, Info } from 'lucide-react';
 import Navbar from '../../../../components/dashboard/navbar';
 import { useAuth } from '../../../utils/auth';
 import { getChallan, fmtDate, money } from '../../../../components/invoice/bilty-link-api';
 import { BillStatusBadge, BillChip, CancelledBillChip, ApiNotice } from '../../../../components/invoice/bill-badges';
 import { linkWithConfirm } from '../../../../components/invoice/link-bilty-modal';
+import { printBillDirect, loadBillForPrint } from '../../../../components/invoice/print-bill';
+
+const InvoicePrintModal = dynamic(() => import('../../../../components/invoice/invoice-print-modal'), { ssr: false });
+
+// Billed bilties are grouped by firm in this order; other firms follow A-Z
+const FIRM_ORDER = ['KOMALEY', 'RITA', 'N.S', 'KUNAL'];
+const firmRank = (name) => {
+  const n = String(name || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  const i = FIRM_ORDER.findIndex((f) => n.startsWith(f) || n.startsWith(f.replace(/\./g, '')) || n.startsWith(f.replace(/\./g, '. ')));
+  return i === -1 ? FIRM_ORDER.length : i;
+};
+const firmOf = (b) => String(b.bills?.[0]?.seller_name || '').trim().toUpperCase();
+const byFirm = (x, y) => firmRank(firmOf(x)) - firmRank(firmOf(y)) || firmOf(x).localeCompare(firmOf(y));
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -25,10 +39,29 @@ export default function InvoiceChallanPage() {
   const { user } = useAuth();
   const [res, setRes] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('NO_BILL'); // open on the bilties that still need a bill
+  const [filter, setFilter] = useState('BILLED'); // open on the billed bilties, grouped by firm
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(null);
   const [toast, setToast] = useState('');
+  const [printing, setPrinting] = useState(null); // bill id being printed, or 'all'
+  const [preview, setPreview] = useState(null);   // bill data shown in the preview window
+  const [showKioskHelp, setShowKioskHelp] = useState(false);
+
+  const flash = (m) => { setToast(m); setTimeout(() => setToast(''), 4000); };
+
+  // Straight to the printer (no preview) in the firm's template
+  const printOne = async (bill) => {
+    setPrinting(bill.id);
+    try { await printBillDirect(bill.id); flash(`${bill.invoice_no} sent to printer`); }
+    catch (err) { alert(`Could not print ${bill.invoice_no}: ${err.message}`); }
+    finally { setPrinting(null); }
+  };
+  const previewOne = async (bill) => {
+    setPrinting(bill.id);
+    try { setPreview(await loadBillForPrint(bill.id)); }
+    catch (err) { alert(`Could not load ${bill.invoice_no}: ${err.message}`); }
+    finally { setPrinting(null); }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -46,7 +79,8 @@ export default function InvoiceChallanPage() {
     // no bill first, then bill cancelled, party only, billed (manual before regular, by GR as the API sends)
     const order = { NO_BILL: 0, BILL_CANCELLED: 1, NOT_FOUND: 2, PARTY_ONLY: 3, BILLED: 4 };
     const list = (data?.bilties || []).map((b, i) => ({ b, i }))
-      .sort((x, y) => (order[x.b.bill_status] ?? 9) - (order[y.b.bill_status] ?? 9) || x.i - y.i)
+      .sort((x, y) => (order[x.b.bill_status] ?? 9) - (order[y.b.bill_status] ?? 9)
+        || (x.b.bill_status === 'BILLED' ? byFirm(x.b, y.b) : 0) || x.i - y.i)
       .map((x) => x.b);
     const q = search.trim().toLowerCase();
     return list.filter((b) => {
@@ -58,6 +92,28 @@ export default function InvoiceChallanPage() {
         .some((v) => (v || '').toLowerCase().includes(q));
     });
   }, [data, filter, search]);
+
+  const allBills = useMemo(() => {
+    const seen = new Map();
+    (data?.bilties || []).forEach((b) => (b.bills || []).forEach((x) => { if (!seen.has(x.id) && x.status !== 'CANCELLED') seen.set(x.id, { ...x, gr_no: b.gr_no }); }));
+    // print in firm order too: Komaley, Rita, N.S, Kunal, others
+    return [...seen.values()].sort((x, y) => firmRank(x.seller_name) - firmRank(y.seller_name)
+      || String(x.seller_name || '').trim().localeCompare(String(y.seller_name || '').trim()));
+  }, [data]);
+
+  const printAll = async () => {
+    if (!allBills.length) return;
+    if (!window.confirm(`Print all ${allBills.length} bills of challan ${challan.challan_no || challanNo}, each in its firm's template?`)) return;
+    setPrinting('all');
+    let done = 0;
+    for (const bill of allBills) {
+      try { await printBillDirect(bill.id); done += 1; }
+      catch (err) { console.error(bill.invoice_no, err); }
+      await new Promise((r) => setTimeout(r, 1500)); // let each job spool before the next
+    }
+    setPrinting(null);
+    flash(`${done} of ${allBills.length} bills sent to printer`);
+  };
 
   const count = (id) => (data?.bilties || []).filter((b) => (id === 'all' ? true : id === 'MANUAL' ? b.source === 'MANUAL' : b.bill_status === id)).length;
 
@@ -135,6 +191,15 @@ export default function InvoiceChallanPage() {
               </div>
             )}
 
+            {showKioskHelp && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-black space-y-1">
+                <p className="font-bold">Print without the print dialog (one-time setup on the billing computer)</p>
+                <p>1. Close every Chrome window. 2. Right-click the Chrome shortcut → <b>Properties</b>. 3. At the end of <b>Target</b> add a space and <code className="bg-white px-1 rounded">--kiosk-printing</code>:</p>
+                <p><code className="bg-white px-1 rounded text-xs">&quot;C:\Program Files\Google\Chrome\Application\chrome.exe&quot; --kiosk-printing</code></p>
+                <p>4. Open Chrome from that shortcut. <b>🖨 Print</b> now goes straight to the default printer. Without it, Chrome shows its normal print dialog. <b>👁 Preview</b> always opens the preview window.</p>
+              </div>
+            )}
+
             {/* Filters */}
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
               <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-gray-100 bg-gray-50/50">
@@ -144,6 +209,18 @@ export default function InvoiceChallanPage() {
                     {f.label} <span className="font-bold">{count(f.id)}</span>
                   </button>
                 ))}
+                {allBills.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={printAll} disabled={!!printing}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-700 disabled:opacity-50">
+                      {printing === 'all' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
+                      Print all billed ({allBills.length})
+                    </button>
+                    <button onClick={() => setShowKioskHelp((v) => !v)} title="Print without the print dialog" className="p-1 rounded-lg text-black hover:bg-gray-100">
+                      <Info className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
                 <div className="relative ml-auto">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-black" />
                   <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="GR, marks, station, party, bill…"
@@ -184,7 +261,19 @@ export default function InvoiceChallanPage() {
                           <td className="px-3 py-2 align-top">
                             <div className="flex flex-wrap items-center gap-1.5">
                               {(b.bills || []).length > 0
-                                ? b.bills.map((bill) => <BillChip key={bill.link_id || bill.id} bill={bill} />)
+                                ? b.bills.map((bill) => (
+                                  <span key={bill.link_id || bill.id} className="inline-flex items-center gap-1">
+                                    <BillChip bill={bill} />
+                                    <button onClick={() => printOne(bill)} disabled={!!printing} title="Print now (firm's template, no preview)"
+                                      className="inline-flex items-center gap-1 rounded-md bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white hover:bg-green-700 disabled:opacity-50">
+                                      {printing === bill.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Printer className="h-3 w-3" />} Print
+                                    </button>
+                                    <button onClick={() => previewOne(bill)} disabled={!!printing} title="Print preview"
+                                      className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-black hover:bg-gray-100 disabled:opacity-50">
+                                      <Eye className="h-3 w-3" /> Preview
+                                    </button>
+                                  </span>
+                                ))
                                 : <BillStatusBadge status={b.bill_status} />}
                               {!['NOT_FOUND', 'BILL_CANCELLED'].includes(b.bill_status) && (
                                 <button onClick={() => createBill(b)} title={b.bills?.length ? 'Add another bill on this bilty' : 'Create bill for this bilty'}
@@ -232,6 +321,8 @@ export default function InvoiceChallanPage() {
             </div>
           </>
         )}
+
+        <InvoicePrintModal isOpen={!!preview} onClose={() => setPreview(null)} invoiceData={preview} />
 
         {loading && !data && <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-blue-400" /></div>}
       </div>

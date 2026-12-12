@@ -12,6 +12,7 @@ import {
 
 import InvoiceHistory from '../../../components/invoice/invoice-history';
 import { AdvanceBadge } from '../../../components/invoice/bill-badges';
+import { templateLabel } from '../../../components/invoice/templates';
 
 const InvoicePrintModal = dynamic(
   () => import('../../../components/invoice/invoice-print-modal'),
@@ -126,6 +127,7 @@ export default function InvoiceDetailPage() {
   // Build data object for PDF
   const pdfData = invoice ? {
     ...invoice,
+    print_template: invoice.print_template || tenant?.print_template, // firm's template when the API has none
     // Use top-level pvt_marks from invoice_master (always correct per API spec).
     // Fall back to first line item only as a defensive measure.
     pvt_marks:       invoice.pvt_marks || invoice.line_items?.[0]?.pvt_marks || '',
@@ -200,6 +202,11 @@ export default function InvoiceDetailPage() {
                   {TYPE_LABEL[invoice.invoice_type] || invoice.invoice_type}
                 </span>
                 {invoice.is_advance && <AdvanceBadge />}
+                {invoice.print_template_source === 'BILL' && (
+                  <span className="text-[11px] font-semibold rounded-full border border-indigo-200 bg-indigo-50 text-indigo-800 px-2 py-0.5">
+                    🖨 Printed in {templateLabel(invoice.print_template)} (override)
+                  </span>
+                )}
               </h1>
               <p className="text-xs text-black">{invoice.buyer_name} · {fmtDate(invoice.invoice_date)}</p>
             </div>

@@ -16,6 +16,7 @@ import BiltyPicker from '../../../components/invoice/bilty-picker';
 import LinkBiltyModal from '../../../components/invoice/link-bilty-modal';
 import { marksWithPkg, unlinkBilty } from '../../../components/invoice/bilty-link-api';
 import supabase from '../../utils/supabase';
+import { TEMPLATES as INVOICE_TEMPLATES, templateLabel, DEFAULT_TEMPLATE } from '../../../components/invoice/templates';
 
 const InvoicePrintModal = dynamic(() => import('../../../components/invoice/invoice-print-modal'), { ssr: false });
 
@@ -363,6 +364,7 @@ export default function CreateInvoicePage() {
   const [biltyLinks, setBiltyLinks] = useState([]); // active links of the invoice being edited
   const [moveFrom, setMoveFrom] = useState(null); // link being moved to a new bilty
   const [autoNote, setAutoNote] = useState('');
+  const [printOverride, setPrintOverride] = useState(''); // '' = print in the firm's template
   const loadedAutoKey = useRef(''); // marks|place of an invoice opened for edit: don't auto-change its lines on load
 
   useEffect(() => {
@@ -380,6 +382,9 @@ export default function CreateInvoicePage() {
       }
     }).catch(() => setError('Failed to load data. Check backend connection.')).finally(() => setDataLoading(false));
   }, []);
+
+  const templateSupported = tenants.some(t => Object.prototype.hasOwnProperty.call(t, 'print_template'));
+  const firmTemplate = selectedTenant?.print_template || DEFAULT_TEMPLATE;
 
   const filteredSeries = useMemo(() => allSeries.filter(s => s.tenant_id === tenantId), [allSeries, tenantId]);
 
@@ -434,6 +439,7 @@ export default function CreateInvoicePage() {
       setEditingId(data.id);
       setEditingInvoiceNo(data.invoice_no || '');
       loadedAutoKey.current = `${data.pvt_marks || ''}|${data.place_of_supply || ''}`;
+      setPrintOverride(data.print_template_override || '');
       setBiltyMode(data.is_advance ? 'advance' : 'bilty');
       setPickedBilty(null);
       setForceLink(false);
@@ -522,6 +528,7 @@ export default function CreateInvoicePage() {
     setEditingId(null);
     setEditingInvoiceNo('');
     loadedAutoKey.current = '';
+    setPrintOverride('');
     setBiltyMode('bilty');
     setPickedBilty(null);
     setForceLink(false);
@@ -701,6 +708,8 @@ export default function CreateInvoicePage() {
     ...meta,
     ...(isEdit ? { updated_by: user?.id } : { created_by: user?.id }),
     is_advance: biltyMode === 'advance',
+    // per-bill template (null = firm's); only sent once the backend knows print templates (migration 030)
+    ...(templateSupported ? { print_template_override: printOverride || null } : {}),
     ...(biltyMode === 'bilty' && pickedBilty ? {
       link_bilty: {
         ...(pickedBilty.station_bilty_id ? { station_bilty_id: pickedBilty.station_bilty_id }
@@ -762,6 +771,8 @@ export default function CreateInvoicePage() {
 
   const buildPdfResult = (apiResult) => ({
     ...apiResult,
+    // print with: this bill's choice, else what the API resolved, else the firm's, else template1
+    print_template: printOverride || apiResult?.print_template || selectedTenant?.print_template || DEFAULT_TEMPLATE,
     ...seller,
     ...buyer,
     ...meta,
@@ -915,6 +926,11 @@ export default function CreateInvoicePage() {
                   </button>
                 )}
               </div>
+              <select value={printOverride} onChange={e => setPrintOverride(e.target.value)} title="Print template for this bill"
+                className="border border-gray-300 rounded-lg px-2 py-2 text-xs text-black bg-white focus:outline-none focus:ring-2 focus:ring-blue-400">
+                <option value="">🖨 Firm default ({templateLabel(firmTemplate).replace(/\s*\(.*\)/, '')})</option>
+                {Object.entries(INVOICE_TEMPLATES).map(([id, t]) => <option key={id} value={id}>🖨 {t.label} (this bill)</option>)}
+              </select>
               <button type="button" onClick={handleSave} disabled={saving}
                 className="flex items-center gap-2 bg-gray-700 hover:bg-gray-800 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-60">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

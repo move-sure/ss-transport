@@ -2,21 +2,20 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { X, Printer, Download, RefreshCw, FileText, LayoutTemplate } from 'lucide-react';
-import { generateInvoicePDF } from './invoice-pdf';
-import { generateInvoicePDFModern } from './invoice-pdf-modern';
+import { TEMPLATES as TEMPLATE_MAP, getTemplate, resolveTemplate } from './templates';
 
-const TEMPLATES = [
-  { id: 'classic', label: 'Classic', generate: generateInvoicePDF },
-  { id: 'modern',  label: 'Modern',  generate: generateInvoicePDFModern },
-  { id: 'classic-noqr', label: 'Classic (No QR)', generate: (d) => generateInvoicePDF(d, { showQr: false }) },
-  { id: 'modern-noqr',  label: 'Modern (No QR)',  generate: (d) => generateInvoicePDFModern(d, { showQr: false }) },
-];
+// template1, template2 … as buttons
+const TEMPLATES = Object.entries(TEMPLATE_MAP).map(([id, t]) => ({ id, label: t.label.replace(/\s*\(.*\)/, '') }));
 
 export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
   const [pdfUrl, setPdfUrl] = useState(null);
   const [loading, setLoading] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [template, setTemplate] = useState('classic');
+  // opens in the bill's own template (from the API / firm); can be switched just for this print
+  const [template, setTemplate] = useState(() => resolveTemplate(invoiceData));
+  const [showQr, setShowQr] = useState(true);
+  useEffect(() => { setTemplate(resolveTemplate(invoiceData)); }, [invoiceData]);
+  const billTemplate = resolveTemplate(invoiceData);
 
   useEffect(() => {
     const ua = navigator.userAgent || '';
@@ -28,8 +27,7 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
     setLoading(true);
     try {
       if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-      const gen = TEMPLATES.find((tpl) => tpl.id === template)?.generate || generateInvoicePDF;
-      const pdf = await gen(invoiceData);
+      const pdf = await getTemplate(template).render(invoiceData, { showQr });
       const blob = pdf.output('blob');
       setPdfUrl(URL.createObjectURL(blob));
     } catch (err) {
@@ -37,12 +35,12 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
     } finally {
       setLoading(false);
     }
-  }, [invoiceData, template]);
+  }, [invoiceData, template, showQr]);
 
   useEffect(() => {
     if (isOpen && invoiceData) generate();
     if (!isOpen) { if (pdfUrl) URL.revokeObjectURL(pdfUrl); setPdfUrl(null); }
-  }, [isOpen, invoiceData, template]);
+  }, [isOpen, invoiceData, template, showQr]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -112,9 +110,12 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
                   template === tpl.id ? 'bg-white text-blue-700' : 'text-white/85 hover:bg-white/10'
                 }`}
               >
-                {tpl.label}
+                {tpl.label}{tpl.id === billTemplate ? ' ★' : ''}
               </button>
             ))}
+            <label className="flex items-center gap-1 px-2 text-xs font-semibold cursor-pointer">
+              <input type="checkbox" checked={showQr} onChange={(e) => setShowQr(e.target.checked)} /> QR
+            </label>
           </div>
           <button onClick={generate} disabled={loading}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white/15 hover:bg-white/25 rounded-lg text-xs font-medium transition-colors disabled:opacity-50">
@@ -159,9 +160,12 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
                       template === tpl.id ? 'bg-white text-blue-700' : 'text-white/85'
                     }`}
                   >
-                    {tpl.label}
+                    {tpl.label}{tpl.id === billTemplate ? ' ★' : ''}
                   </button>
                 ))}
+                <label className="flex items-center gap-1 px-2 text-xs font-semibold">
+                  <input type="checkbox" checked={showQr} onChange={(e) => setShowQr(e.target.checked)} /> QR
+                </label>
               </div>
               <div className="flex gap-3 justify-center mt-6">
                 <button onClick={downloadPDF}
@@ -183,8 +187,8 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
             />
           )
         ) : (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-black">
-            <FileText className="h-12 w-12 text-black" />
+          <div className="flex flex-col items-center justify-center h-full gap-3 text-white">
+            <FileText className="h-12 w-12 text-white" />
             <p className="text-sm">No PDF generated yet</p>
             <button onClick={generate} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">
               Generate PDF
@@ -195,7 +199,7 @@ export default function InvoicePrintModal({ isOpen, onClose, invoiceData }) {
 
       {/* Footer hint */}
       {pdfUrl && !loading && (
-        <div className="flex-shrink-0 bg-gray-900 text-black text-xs text-center py-2">
+        <div className="flex-shrink-0 bg-gray-900 text-white text-xs text-center py-2">
           Press <kbd className="bg-gray-700 text-white px-1.5 py-0.5 rounded text-xs mx-1">Enter</kbd> to print ·
           Press <kbd className="bg-gray-700 text-white px-1.5 py-0.5 rounded text-xs mx-1">Esc</kbd> to close
         </div>

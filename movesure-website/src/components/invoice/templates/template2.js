@@ -2,7 +2,7 @@
 
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
-import { hsnSummary } from './hsn-summary';
+import { hsnSummary } from '../hsn-summary';
 
 // ── Indian number-to-words (duplicated small helper — kept local so this
 // template has no dependency on invoice-pdf.js internals) ──────────────────

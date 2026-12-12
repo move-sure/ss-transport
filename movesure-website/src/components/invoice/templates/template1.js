@@ -2,7 +2,7 @@
 
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
-import { hsnSummary } from './hsn-summary';
+import { hsnSummary } from '../hsn-summary';
 
 // ── Indian number-to-words ────────────────────────────────────────────────────
 const ONES = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine',

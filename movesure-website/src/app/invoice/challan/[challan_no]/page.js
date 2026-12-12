@@ -230,12 +230,12 @@ export default function InvoiceChallanPage() {
 
               {/* Bilties */}
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-sm border-collapse [&_th]:border [&_th]:border-gray-200 [&_td]:border [&_td]:border-gray-200 [&_th]:whitespace-nowrap">
                   <thead className="bg-gray-50 text-[11px] font-semibold text-black uppercase">
                     <tr>
                       <th className="px-3 py-2 text-left">GR</th><th className="px-3 py-2 text-left">Station</th><th className="px-3 py-2 text-left">Marks</th>
-                      <th className="px-3 py-2 text-right">Pkg</th><th className="px-3 py-2 text-right">Wt</th><th className="px-3 py-2 text-left">Contents</th>
-                      <th className="px-3 py-2 text-left">Consignor → Consignee</th><th className="px-3 py-2 text-left">EWB</th><th className="px-3 py-2 text-left">Bill</th>
+                      <th className="px-3 py-2 text-right">Pkg</th><th className="px-3 py-2 text-left">Contents</th>
+                      <th className="px-3 py-2 text-left">Consignor</th><th className="px-3 py-2 text-left">Consignee</th><th className="px-3 py-2 text-left">Bill</th><th className="px-2 py-2 text-center">Print</th><th className="px-2 py-2 text-center">Preview</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -245,43 +245,26 @@ export default function InvoiceChallanPage() {
                       return (
                         <tr key={key} className={b.bill_status === 'NO_BILL' ? 'bg-red-50/30' : b.bill_status === 'BILL_CANCELLED' ? 'bg-orange-50/40' : ''}>
                           <td className="px-3 py-2 align-top">
-                            <span className="font-semibold">{b.gr_no}</span>
-                            <span className={`ml-1 text-[9px] font-bold ${b.source === 'MANUAL' ? 'text-orange-600' : 'text-black'}`}>{b.source === 'MANUAL' ? 'MAN' : 'REG'}</span>
+                            <span className="text-lg font-extrabold leading-tight">{b.gr_no}</span>
                             <div className="text-[10px] text-black">{fmtDate(b.date)}</div>
                           </td>
                           <td className="px-3 py-2 align-top" title={b.station_name}>{b.station || '-'}</td>
                           <td className="px-3 py-2 align-top font-medium">{b.pvt_marks || '-'}</td>
                           <td className="px-3 py-2 align-top text-right">{b.packages ?? '-'}</td>
-                          <td className="px-3 py-2 align-top text-right">{b.weight ?? '-'}</td>
                           <td className="px-3 py-2 align-top text-xs">{b.contents || '-'}</td>
-                          <td className="px-3 py-2 align-top text-xs max-w-[220px]">
-                            {b.consignor || b.consignee ? <>{b.consignor || '—'} <span className="text-black">→</span> {b.consignee || '—'}</> : <span className="text-black">—</span>}
-                          </td>
-                          <td className="px-3 py-2 align-top text-[11px] font-mono">{b.e_way_bill || <span className="text-black">—</span>}</td>
+                          <td className="px-3 py-2 align-top text-xs max-w-[180px]">{b.consignor || '—'}</td>
+                          <td className="px-3 py-2 align-top text-xs max-w-[180px]">{b.consignee || '—'}</td>
                           <td className="px-3 py-2 align-top">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {(b.bills || []).length > 0
-                                ? b.bills.map((bill) => (
-                                  <span key={bill.link_id || bill.id} className="inline-flex items-center gap-1">
-                                    <BillChip bill={bill} />
-                                    <button onClick={() => printOne(bill)} disabled={!!printing} title="Print now (firm's template, no preview)"
-                                      className="inline-flex items-center gap-1 rounded-md bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold text-white hover:bg-green-700 disabled:opacity-50">
-                                      {printing === bill.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Printer className="h-3 w-3" />} Print
-                                    </button>
-                                    <button onClick={() => previewOne(bill)} disabled={!!printing} title="Print preview"
-                                      className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-black hover:bg-gray-100 disabled:opacity-50">
-                                      <Eye className="h-3 w-3" /> Preview
-                                    </button>
-                                  </span>
-                                ))
-                                : <BillStatusBadge status={b.bill_status} />}
-                              {!['NOT_FOUND', 'BILL_CANCELLED'].includes(b.bill_status) && (
-                                <button onClick={() => createBill(b)} title={b.bills?.length ? 'Add another bill on this bilty' : 'Create bill for this bilty'}
-                                  className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-50">
-                                  <Plus className="h-3 w-3" /> {b.bills?.length ? 'Bill' : 'Create bill'}
-                                </button>
-                              )}
-                            </div>
+                            {/* one bill per line; its Print / Preview sit on the same line in the Actions column */}
+                            {(b.bills || []).length > 0 ? (
+                              <div className="flex flex-col gap-1.5">
+                                {b.bills.map((bill) => (
+                                  <div key={bill.link_id || bill.id} className="flex h-7 items-center"><BillChip bill={bill} /></div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="flex h-7 items-center"><BillStatusBadge status={b.bill_status} /></div>
+                            )}
                             {(b.cancelled_bills || []).length > 0 && (
                               <div className="mt-1.5 space-y-1">
                                 {b.cancelled_bills.map((cb) => <CancelledBillChip key={cb.link_id || cb.id} bill={cb} />)}
@@ -309,11 +292,52 @@ export default function InvoiceChallanPage() {
                               </div>
                             )}
                           </td>
+                          {(b.bills || []).length > 0 ? (
+                            <>
+                              {/* Print column: one button per bill, on the same line as the bill */}
+                              <td className="px-2 py-2 align-top text-center">
+                                <div className="flex flex-col items-center gap-1.5">
+                                  {b.bills.map((bill) => (
+                                    <div key={bill.link_id || bill.id} className="flex h-7 items-center">
+                                      <button onClick={() => printOne(bill)} disabled={!!printing} title={`Print ${bill.invoice_no} now (firm's template, no preview)`}
+                                        className="inline-flex w-20 items-center justify-center gap-1 rounded-md bg-green-600 py-1 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-50">
+                                        {printing === bill.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />} Print
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
+                              {/* Preview column */}
+                              <td className="px-2 py-2 align-top text-center">
+                                <div className="flex flex-col items-center gap-1.5">
+                                  {b.bills.map((bill) => (
+                                    <div key={bill.link_id || bill.id} className="flex h-7 items-center">
+                                      <button onClick={() => previewOne(bill)} disabled={!!printing} title={`Preview ${bill.invoice_no}`}
+                                        className="inline-flex w-20 items-center justify-center gap-1 rounded-md border border-gray-300 bg-white py-1 text-xs font-semibold text-black hover:bg-gray-100 disabled:opacity-50">
+                                        <Eye className="h-3.5 w-3.5" /> Preview
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
+                            </>
+                          ) : (
+                            <td colSpan={2} className="px-2 py-2 align-top text-center">
+                              {['NO_BILL', 'PARTY_ONLY'].includes(b.bill_status) && (
+                                <div className="flex h-7 items-center justify-center">
+                                  <button onClick={() => createBill(b)} title="Create bill for this bilty"
+                                    className="inline-flex w-[166px] items-center justify-center gap-1 rounded-md border border-blue-300 bg-white py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50">
+                                    <Plus className="h-3.5 w-3.5" /> Create bill
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
                     {rows.length === 0 && (
-                      <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-black">No bilties match</td></tr>
+                      <tr><td colSpan={10} className="px-4 py-10 text-center text-sm text-black">No bilties match</td></tr>
                     )}
                   </tbody>
                 </table>

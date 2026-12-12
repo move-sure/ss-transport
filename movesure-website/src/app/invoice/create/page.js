@@ -416,6 +416,8 @@ export default function CreateInvoicePage() {
     if (!recentSearch.trim()) return recentInvoices;
     const q = recentSearch.toLowerCase();
     return recentInvoices.filter(inv =>
+      (inv.gr_no || '').toLowerCase().includes(q) ||
+      (inv.challan_no || '').toLowerCase().includes(q) ||
       (inv.invoice_no || '').toLowerCase().includes(q) ||
       (inv.buyer_name || '').toLowerCase().includes(q) ||
       (inv.seller_name || '').toLowerCase().includes(q) ||
@@ -983,7 +985,7 @@ export default function CreateInvoicePage() {
                     <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-black pointer-events-none" />
                     <input
                       className="w-full border border-gray-200 rounded-lg pl-8 pr-7 py-1.5 text-sm text-black placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-400"
-                      placeholder="Search invoice no., buyer or pvt marks…"
+                      placeholder="Search invoice no., buyer, pvt marks, GR or challan…"
                       value={recentSearch}
                       onChange={e => setRecentSearch(e.target.value)}
                     />
@@ -1020,6 +1022,16 @@ export default function CreateInvoicePage() {
                           )}
                           <span className="font-mono text-xs text-blue-700 font-semibold w-36 flex-shrink-0">{inv.invoice_no || '—'}</span>
                           <span className="text-sm text-black font-medium flex-1 truncate">{inv.buyer_name || '—'}</span>
+                          {/* bilty / challan the bill is on now (latest link) */}
+                          {inv.gr_no ? (
+                            <span className="text-[11px] font-mono font-semibold text-indigo-800 bg-indigo-100 px-1.5 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap">
+                              GR {inv.gr_no}{inv.challan_no ? ` · CH ${inv.challan_no}` : ''}
+                            </span>
+                          ) : inv.challan_no ? (
+                            <span className="text-[11px] font-mono font-semibold text-indigo-800 bg-indigo-100 px-1.5 py-0.5 rounded-full flex-shrink-0">CH {inv.challan_no}</span>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-full flex-shrink-0">{inv.is_advance ? 'ADVANCE' : 'no bilty'}</span>
+                          )}
                           {inv.pvt_marks && (
                             <span className="text-[11px] font-mono font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full flex-shrink-0 hidden md:inline-block">
                               {inv.pvt_marks}

@@ -25,7 +25,7 @@ export default function InvoiceChallanPage() {
   const { user } = useAuth();
   const [res, setRes] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState('NO_BILL'); // open on the bilties that still need a bill
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(null);
   const [toast, setToast] = useState('');
@@ -43,7 +43,11 @@ export default function InvoiceChallanPage() {
   const challan = data?.challan || {};
 
   const rows = useMemo(() => {
-    const list = data?.bilties || [];
+    // no bill first, then bill cancelled, party only, billed (manual before regular, by GR as the API sends)
+    const order = { NO_BILL: 0, BILL_CANCELLED: 1, NOT_FOUND: 2, PARTY_ONLY: 3, BILLED: 4 };
+    const list = (data?.bilties || []).map((b, i) => ({ b, i }))
+      .sort((x, y) => (order[x.b.bill_status] ?? 9) - (order[y.b.bill_status] ?? 9) || x.i - y.i)
+      .map((x) => x.b);
     const q = search.trim().toLowerCase();
     return list.filter((b) => {
       if (filter === 'MANUAL' && b.source !== 'MANUAL') return false;

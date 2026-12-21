@@ -23,13 +23,14 @@ export function BillStatusBadge({ status }) {
 }
 
 // Bill number chip, opens the invoice
-export function BillChip({ bill, onRemove }) {
+// hideDownload: the download state is shown in its own column (challan page)
+export function BillChip({ bill, onRemove, hideDownload = false }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-green-200 bg-green-50 pl-2 pr-1 py-0.5 text-[11px]">
       <Link href={`/invoice/${bill.id}`} className="font-mono font-semibold text-green-800 hover:underline">{bill.invoice_no}</Link>
       {bill.seller_name && <span className="text-green-800 truncate max-w-[110px]">{bill.seller_name.trim()}</span>}
       {bill.total_amount != null && <span className="font-semibold text-green-800">{money(bill.total_amount)}</span>}
-      {bill.is_downloaded !== undefined && (
+      {!hideDownload && bill.is_downloaded !== undefined && (
         bill.is_downloaded
           ? <span title={bill.last_downloaded_at ? `Last: ${fmtDateTime(bill.last_downloaded_at)}` : ''} className="rounded-full bg-green-600 px-1.5 font-semibold text-white">⬇ Downloaded{bill.download_count > 1 ? ` (${bill.download_count}×)` : ''}</span>
           : <span className="rounded-full bg-gray-200 px-1.5 font-semibold text-black">Not downloaded</span>
@@ -63,6 +64,17 @@ export function CancelledBillChip({ bill }) {
       {bill.reason && <span className="italic">· {bill.reason}</span>}
     </div>
   );
+}
+
+// ⬇ Downloaded (2×) / Not downloaded
+export function DownloadBadge({ bill }) {
+  if (bill.is_downloaded === undefined) return null;
+  return bill.is_downloaded
+    ? <span title={bill.last_downloaded_at ? `Last: ${fmtDateTime(bill.last_downloaded_at)}` : ''}
+        className="inline-flex items-center rounded-full bg-green-600 px-2 py-0.5 text-[11px] font-semibold text-white whitespace-nowrap">
+        ⬇ Downloaded{bill.download_count > 1 ? ` (${bill.download_count}×)` : ''}
+      </span>
+    : <span className="inline-flex items-center rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-semibold text-black whitespace-nowrap">Not downloaded</span>;
 }
 
 export function AdvanceBadge() {

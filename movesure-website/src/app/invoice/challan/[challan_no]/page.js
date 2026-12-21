@@ -7,7 +7,7 @@ import { ChevronLeft, RefreshCw, Loader2, Search, Lightbulb, Link2, Plus, CheckC
 import Navbar from '../../../../components/dashboard/navbar';
 import { useAuth } from '../../../utils/auth';
 import { getChallan, markDownloaded, fmtDate, money } from '../../../../components/invoice/bilty-link-api';
-import { BillStatusBadge, BillChip, CancelledBillChip, ApiNotice } from '../../../../components/invoice/bill-badges';
+import { BillStatusBadge, BillChip, CancelledBillChip, DownloadBadge, ApiNotice } from '../../../../components/invoice/bill-badges';
 import { linkWithConfirm } from '../../../../components/invoice/link-bilty-modal';
 import { printBillDirect, loadBillForPrint } from '../../../../components/invoice/print-bill';
 
@@ -248,7 +248,7 @@ export default function InvoiceChallanPage() {
                     <tr>
                       <th className="px-3 py-2 text-left">GR</th><th className="px-3 py-2 text-left">Station</th><th className="px-3 py-2 text-left">Marks</th>
                       <th className="px-3 py-2 text-right">Pkg</th><th className="px-3 py-2 text-left">Contents</th>
-                      <th className="px-3 py-2 text-left">Consignor</th><th className="px-3 py-2 text-left">Consignee</th><th className="px-3 py-2 text-left">Bill</th><th className="px-2 py-2 text-center">Print</th><th className="px-2 py-2 text-center">Preview</th>
+                      <th className="px-3 py-2 text-left">Consignor</th><th className="px-3 py-2 text-left">Consignee</th><th className="px-3 py-2 text-left">Bill</th><th className="px-2 py-2 text-center">Downloaded</th><th className="px-2 py-2 text-center">Print</th><th className="px-2 py-2 text-center">Preview</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -272,7 +272,7 @@ export default function InvoiceChallanPage() {
                             {(b.bills || []).length > 0 ? (
                               <div className="flex flex-col gap-1.5">
                                 {b.bills.map((bill) => (
-                                  <div key={bill.link_id || bill.id} className="flex h-7 items-center"><BillChip bill={bill} /></div>
+                                  <div key={bill.link_id || bill.id} className="flex h-7 items-center"><BillChip bill={bill} hideDownload /></div>
                                 ))}
                               </div>
                             ) : (
@@ -302,6 +302,16 @@ export default function InvoiceChallanPage() {
                                     </div>
                                   );
                                 })}
+                              </div>
+                            )}
+                          </td>
+                          {/* Downloaded column: one badge per bill, same line as the bill */}
+                          <td className="px-2 py-2 align-top text-center">
+                            {(b.bills || []).length > 0 && (
+                              <div className="flex flex-col items-center gap-1.5">
+                                {b.bills.map((bill) => (
+                                  <div key={bill.link_id || bill.id} className="flex h-7 items-center"><DownloadBadge bill={bill} /></div>
+                                ))}
                               </div>
                             )}
                           </td>
@@ -350,7 +360,7 @@ export default function InvoiceChallanPage() {
                       );
                     })}
                     {rows.length === 0 && (
-                      <tr><td colSpan={10} className="px-4 py-10 text-center text-sm text-black">No bilties match</td></tr>
+                      <tr><td colSpan={11} className="px-4 py-10 text-center text-sm text-black">No bilties match</td></tr>
                     )}
                   </tbody>
                 </table>

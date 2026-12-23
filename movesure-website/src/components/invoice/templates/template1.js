@@ -1,5 +1,6 @@
 'use client';
 
+import { stateNameFor } from '../gst-states';
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { hsnSummary } from '../hsn-summary';
@@ -214,7 +215,7 @@ export async function generateInvoicePDF(data, options = {}) {
   bline('Aadhaar', buyer_aadhar_number, 18);
   if (buyer_state || buyer_state_code) {
     bline('State',
-      [buyer_state, buyer_state_code ? `(${buyer_state_code})` : ''].filter(Boolean).join(' '),
+      [stateNameFor(buyer_state_code) || buyer_state, buyer_state_code ? `(${buyer_state_code})` : ''].filter(Boolean).join(' '),
       13);
   }
   if (bAddr.length > 0) {

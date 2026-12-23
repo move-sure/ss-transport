@@ -16,6 +16,7 @@ import BiltyPicker from '../../../components/invoice/bilty-picker';
 import LinkBiltyModal from '../../../components/invoice/link-bilty-modal';
 import { marksWithPkg, unlinkBilty } from '../../../components/invoice/bilty-link-api';
 import supabase from '../../utils/supabase';
+import { stateNameFor, normStateCode } from '../../../components/invoice/gst-states';
 import { TEMPLATES as INVOICE_TEMPLATES, templateLabel, DEFAULT_TEMPLATE } from '../../../components/invoice/templates';
 
 const InvoicePrintModal = dynamic(() => import('../../../components/invoice/invoice-print-modal'), { ssr: false });
@@ -1102,7 +1103,10 @@ export default function CreateInvoicePage() {
                   <input className={inp} value={seller.seller_pan} onChange={e => setSeller(s => ({ ...s, seller_pan: e.target.value }))} />
                 </Field>
                 <Field label="State Code">
-                  <input className={inp} value={seller.seller_state_code} onChange={e => setSeller(s => ({ ...s, seller_state_code: e.target.value }))} placeholder="09" maxLength={2} />
+                  <div className="flex items-center gap-2">
+                    <input className={`${inp} w-20`} value={seller.seller_state_code} onChange={e => { const code = e.target.value.replace(/\D/g, '').slice(0, 2); setSeller(s => ({ ...s, seller_state_code: code, seller_state: code.length === 2 ? stateNameFor(code) : '' })); }} placeholder="09" maxLength={2} inputMode="numeric" />
+                    <span className={`text-sm font-semibold ${stateNameFor(seller.seller_state_code) ? 'text-black' : 'text-red-600'}`}>{seller.seller_state_code ? (stateNameFor(seller.seller_state_code) || 'Unknown code') : ''}</span>
+                  </div>
                 </Field>
                 <Field label="Address">
                   <textarea className={inp} rows={2} value={seller.seller_address} onChange={e => setSeller(s => ({ ...s, seller_address: e.target.value }))} />
@@ -1128,7 +1132,10 @@ export default function CreateInvoicePage() {
                   <input className={inp} value={buyer.buyer_aadhar_number} onChange={e => setBuyer(b => ({ ...b, buyer_aadhar_number: e.target.value }))} placeholder="XXXX XXXX XXXX" maxLength={14} />
                 </Field>
                 <Field label="State Code">
-                  <input className={inp} value={buyer.buyer_state_code} onChange={e => setBuyer(b => ({ ...b, buyer_state_code: e.target.value }))} placeholder="09" maxLength={2} />
+                  <div className="flex items-center gap-2">
+                    <input className={`${inp} w-20`} value={buyer.buyer_state_code} onChange={e => { const code = e.target.value.replace(/\D/g, '').slice(0, 2); setBuyer(b => ({ ...b, buyer_state_code: code, buyer_state: code.length === 2 ? stateNameFor(code) : '' })); }} placeholder="09" maxLength={2} inputMode="numeric" />
+                    <span className={`text-sm font-semibold ${stateNameFor(buyer.buyer_state_code) ? 'text-black' : 'text-red-600'}`}>{buyer.buyer_state_code ? (stateNameFor(buyer.buyer_state_code) || 'Unknown code') : ''}</span>
+                  </div>
                 </Field>
                 <Field label="Billing Address">
                   <textarea className={inp} rows={2} value={buyer.billing_address} onChange={e => setBuyer(b => ({ ...b, billing_address: e.target.value }))} />
@@ -1155,8 +1162,9 @@ export default function CreateInvoicePage() {
                     setBuyer(b => ({
                       ...b,
                       billing_address: city,
-                      buyer_state: b.buyer_state || c?.state_name || '',
-                      buyer_state_code: b.buyer_state_code || c?.state_code || '',
+                      // the picked city's state wins over the old one
+                      buyer_state_code: normStateCode(c?.state_code) || b.buyer_state_code,
+                      buyer_state: stateNameFor(c?.state_code) || c?.state_name || b.buyer_state,
                     }));
                   }} />
                 </Field>

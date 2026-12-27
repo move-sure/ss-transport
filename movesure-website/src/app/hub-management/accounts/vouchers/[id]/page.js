@@ -8,6 +8,7 @@ import { ledgerApi } from '@/components/hub-management/accounts/api';
 import { formatDate, formatINR, FLOW_LABEL } from '@/components/hub-management/accounts/helpers';
 import { customAlert } from '@/components/common/alert-system';
 import EditVoucherModal from '@/components/hub-management/accounts/EditVoucherModal';
+import { AttachChip } from '@/components/hub-management/accounts/VoucherAttachments';
 
 function CancelDialog({ open, onClose, onConfirm }) {
   const [reason, setReason] = useState('');
@@ -117,7 +118,10 @@ export default function VoucherDetailPage() {
       <div className="flex items-start justify-between mb-6 flex-wrap gap-3">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-black">{voucher.voucher_no}</h1>
+            <h1 className="text-2xl font-bold text-black flex items-center gap-2">{voucher.voucher_no}
+              <AttachChip voucherId={voucher.id} count={voucher.attachment_count ?? voucher.attachments?.length} userId={user?.id} className="!opacity-100"
+                meta={{ voucher_no: voucher.voucher_no, date: voucher.voucher_date, narration: voucher.narration }} />
+            </h1>
             {!voucher.is_active && (
               <span className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2.5 py-1 rounded-full">Cancelled</span>
             )}

@@ -6,6 +6,7 @@ import { Loader2, AlertCircle, FileSpreadsheet, FileText, Download, Eye, X, Prin
 import { ledgerApi } from './api';
 import { formatDate, formatINR, todayLocalDate, FLOW_LABEL, OWES_LABEL } from './helpers';
 import EditVoucherModal from './EditVoucherModal';
+import { AttachChip } from './VoucherAttachments';
 import { entryDr, entryCr, statementTotals, exportStatementCSV, buildStatementPDF, statementPdfFileName, parseBiltyNarration } from './statementExport';
 
 const monthStart = () => `${todayLocalDate().slice(0, 8)}01`;
@@ -152,12 +153,16 @@ export default function StatementView({
                 const cr = entryCr(e);
                 const b = bc ? parseBiltyNarration(e.narration) : null;
                 return (
-                  <tr key={`${e.voucher_id || ''}-${i}`} className="hover:bg-gray-50 text-black">
+                  <tr key={`${e.voucher_id || ''}-${i}`} className="group hover:bg-gray-50 text-black">
                     <td className="px-4 py-2.5 whitespace-nowrap">{formatDate(e.date || e.voucher_date)}</td>
                     <td className="px-4 py-2.5">
                       {e.voucher_id ? (
-                        <button onClick={() => router.push(`/hub-management/accounts/vouchers/${e.voucher_id}`)}
-                          className="text-emerald-700 font-medium hover:underline">{e.voucher_no}</button>
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          <button onClick={() => router.push(`/hub-management/accounts/vouchers/${e.voucher_id}`)}
+                            className="text-emerald-700 font-medium hover:underline">{e.voucher_no}</button>
+                          <AttachChip voucherId={e.voucher_id} count={e.attachment_count} userId={userId}
+                            meta={{ voucher_no: e.voucher_no, date: e.date || e.voucher_date, amount: e.amount, narration: e.narration }} />
+                        </span>
                       ) : (e.voucher_no || '-')}
                     </td>
                     {bc && b ? (

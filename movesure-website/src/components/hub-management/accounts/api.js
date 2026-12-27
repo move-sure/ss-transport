@@ -212,6 +212,33 @@ export const overviewApi = {
 
 // Shared "cash or bank" plumbing — banks are picked from this list, or left
 // blank to let the server use whichever bank is marked default.
+// Voucher attachments (bill photos / PDFs) — Supabase bucket "bill", path ledger-vouchers/{voucher_id}/…
+async function multipart(path, formData) {
+  const res = await fetch(`${API_URL}${path}`, { method: 'POST', body: formData }); // browser sets the boundary
+  let json = null;
+  try { json = await res.json(); } catch (_) { /* no body */ }
+  if (!res.ok || json?.status === 'error') {
+    const err = new Error(json?.message || (typeof json?.detail === 'string' ? json.detail : null) || `Upload failed (${res.status})`);
+    err.status = res.status; err.json = json;
+    throw err;
+  }
+  return json || {};
+}
+export const attachmentsApi = {
+  list: (voucherId) => request(`/api/ledger/vouchers/${voucherId}/attachments`),
+  upload: (voucherId, files, { caption, userId } = {}) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append('files', f));
+    if (caption) fd.append('caption', caption);
+    if (userId) fd.append('user_id', userId);
+    return multipart(`/api/ledger/vouchers/${voucherId}/attachments`, fd);
+  },
+  caption: (voucherId, attachmentId, caption) => request(`/api/ledger/vouchers/${voucherId}/attachments/${attachmentId}`, { method: 'PATCH', body: JSON.stringify({ caption }) }),
+  remove: (voucherId, a, userId) => del(a.id
+    ? `/api/ledger/vouchers/${voucherId}/attachments/${a.id}${qs({ user_id: userId })}`
+    : `/api/ledger/vouchers/${voucherId}/attachments/file${qs({ path: a.path })}`),
+};
+
 // Gallas (cash-in-hand ledgers) across branches; the branch's own first (is_default)
 export const cashLedgersApi = {
   list: (branchId) => request(`/api/ledger/cash-ledgers${qs({ branch_id: branchId })}`),

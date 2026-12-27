@@ -14,6 +14,7 @@ import EditVoucherModal from './EditVoucherModal';
 import BulkSelectBar from './BulkSelectBar';
 import { useBulkDelete } from './useBulkDelete';
 import LedgerEditModal from './LedgerEditModal';
+import { AttachChip } from './VoucherAttachments';
 
 /**
  * Simple "khata" screen shared by Transport, Truck Bhada and Labour.
@@ -434,7 +435,7 @@ export default function PartyMasterDetail({
                             return (
                               <tr key={`${s.voucher_id}-${i}`}
                                 onClick={selectMode && s.voucher_id ? () => bulk.toggle(s.voucher_id) : undefined}
-                                className={`${bulk.selected.has(s.voucher_id) && selectMode ? 'bg-rose-50' : 'hover:bg-gray-50'} ${selectMode ? 'cursor-pointer' : ''}`}>
+                                className={`group ${bulk.selected.has(s.voucher_id) && selectMode ? 'bg-rose-50' : 'hover:bg-gray-50'} ${selectMode ? 'cursor-pointer' : ''}`}>
                                 {selectMode && (
                                   <td className="pl-4 py-3 align-top" onClick={(e) => e.stopPropagation()}>
                                     {s.voucher_id && <input type="checkbox" checked={bulk.selected.has(s.voucher_id)} onChange={() => bulk.toggle(s.voucher_id)} className="w-5 h-5 accent-rose-600" />}
@@ -447,6 +448,8 @@ export default function PartyMasterDetail({
                                 <td className="px-4 py-3"><span className={`px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${k.cls}`}>{k.label}</span></td>
                                 <td className="px-4 py-3">
                                   {withChallanLink(s.narration)}
+                                  {!selectMode && <AttachChip voucherId={s.voucher_id} count={s.attachment_count} userId={userId} className="ml-1.5 align-middle"
+                                    meta={{ voucher_no: s.voucher_no, date: s.voucher_date, amount: s.amount }} />}
                                   {selectMode && bulk.failMsgs[s.voucher_id] && <p className="text-xs font-bold text-rose-700 mt-0.5">✗ {bulk.failMsgs[s.voucher_id]}</p>}
                                 </td>
                                 <td className="px-4 py-3 text-right font-extrabold whitespace-nowrap">₹{inr(s.amount)}</td>
@@ -485,7 +488,9 @@ export default function PartyMasterDetail({
                                   <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${k.cls}`}>{k.label}</span>
                                   <span className="text-xs font-semibold">{formatDate(s.voucher_date)}</span>
                                 </div>
-                                <p className="text-sm mt-1 break-words">{withChallanLink(s.narration)}</p>
+                                <p className="text-sm mt-1 break-words">{withChallanLink(s.narration)}
+                                  {!selectMode && <AttachChip voucherId={s.voucher_id} count={s.attachment_count} userId={userId} className="ml-1.5 align-middle !opacity-100"
+                                    meta={{ voucher_no: s.voucher_no, date: s.voucher_date, amount: s.amount }} />}</p>
                                 <p className={`text-xs font-bold mt-1 ${TONE_TEXT[rb.tone]}`}>Balance ₹{inr(s.running_balance)} {rb.short}</p>
                                 {selectMode && bulk.failMsgs[s.voucher_id] && <p className="text-xs font-bold text-rose-700 mt-0.5">✗ {bulk.failMsgs[s.voucher_id]}</p>}
                               </div>

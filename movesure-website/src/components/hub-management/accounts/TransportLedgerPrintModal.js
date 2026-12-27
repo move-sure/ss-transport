@@ -3,15 +3,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { X, Printer, Download, Loader2 } from 'lucide-react';
+import { X, Printer, Download, Loader2, Settings2, RotateCcw } from 'lucide-react';
 
 /*
  * Transport ledger print (landscape A4) from GET /api/ledger/transporters/{id}:
  *  - header: transport name, GSTIN, phone, address, period
  *  - summary boxes: opening, total lena (Dr), total dena (Cr), closing
  *  - statement: date, voucher, entry type, bill ref, details, Dr / Cr, running balance
- *  - bill-wise summary: PF bills (lena) and payable bills (dena) with paid / balance / status
- * Filters: date range (with opening balance), bills: all / open only.
+ * Filters: date range (with opening balance).
  */
 
 const n = (v) => parseFloat(v) || 0;
@@ -36,6 +35,21 @@ function entryType(s) {
   return s.entry_type === 'dr' ? 'Debit entry' : 'Credit entry';
 }
 
+// Printable columns. `def` = shown by default. Choice is saved in this browser.
+export const TL_COLUMNS = [
+  { key: 'date', label: 'Date', def: true, style: { cellWidth: 19 } },
+  { key: 'voucher', label: 'Voucher', def: true, style: { cellWidth: 18 } },
+  { key: 'entry', label: 'Entry', def: true, style: { cellWidth: 30, fontStyle: 'bold' } },
+  { key: 'billRef', label: 'Bill / Ref', def: false, style: { cellWidth: 30 } },
+  { key: 'details', label: 'Details', def: true, style: { cellWidth: 'auto' } },
+  { key: 'mode', label: 'Cash / Bank', def: false, style: { cellWidth: 20, halign: 'center' } },
+  { key: 'dr', label: 'Debit (Dr)', def: true, style: { cellWidth: 26, halign: 'right' } },
+  { key: 'cr', label: 'Credit (Cr)', def: true, style: { cellWidth: 26, halign: 'right' } },
+  { key: 'balance', label: 'Balance', def: true, style: { cellWidth: 30, halign: 'right', fontStyle: 'bold' } },
+];
+export const DEFAULT_TL_COLS = TL_COLUMNS.filter((c) => c.def).map((c) => c.key);
+const COLS_KEY = 'accounts:transportLedgerCols';
+
 export function prepareTransportRows(detail) {
   const bills = Object.fromEntries((detail?.bills || []).map((b) => [b.id, b]));
   return (detail?.statement || []).map((s) => {
@@ -55,7 +69,7 @@ export function prepareTransportRows(detail) {
   });
 }
 
-export function buildTransportLedgerPdf({ detail, rows, from = '', to = '', openOnly = false }) {
+export function buildTransportLedgerPdf({ detail, rows, from = '', to = '', columns = DEFAULT_TL_COLS }) {
   const doc = new jsPDF('landscape', 'mm', 'a4');
   const W = 297; const H = 210; const M = 8;
   const led = detail?.ledger || {};
@@ -74,10 +88,26 @@ export function buildTransportLedgerPdf({ detail, rows, from = '', to = '', open
   if (to) list = list.filter((r) => r.date <= to);
 
   const tot = { dr: 0, cr: 0 };
+  const cols = TL_COLUMNS.filter((c) => columns.includes(c.key));
+  if (!cols.length) cols.push(...TL_COLUMNS.filter((c) => c.def));
+  const showMode = cols.some((c) => c.key === 'mode');
+  const cellOf = (c, r) => {
+    switch (c.key) {
+      case 'date': return dmy(r.date);
+      case 'voucher': return r.voucher_no || '';
+      case 'entry': return r.type;
+      case 'billRef': return clean(r.billRef);
+      case 'details': return clean([r.narration, !showMode && r.mode && `Mode: ${r.mode}`].filter(Boolean).join('\n'));
+      case 'mode': return r.mode || '';
+      case 'dr': return fmt(r.dr);
+      case 'cr': return fmt(r.cr);
+      case 'balance': return balText(r.runBal);
+      default: return '';
+    }
+  };
   const body = list.map((r) => {
     tot.dr += r.dr; tot.cr += r.cr;
-    const details = [r.narration, r.mode && `Mode: ${r.mode}`].filter(Boolean).join('\n');
-    return [dmy(r.date), r.voucher_no || '', r.type, clean(r.billRef), clean(details), fmt(r.dr), fmt(r.cr), balText(r.runBal)];
+    return cols.map((c) => cellOf(c, r));
   });
   const closing = list.length ? list[list.length - 1].runBal : opening;
   const period = from || to ? `${from ? dmy(from) : 'Start'} to ${to ? dmy(to) : 'Today'}` : 'All entries';
@@ -129,17 +159,22 @@ export function buildTransportLedgerPdf({ detail, rows, from = '', to = '', open
   };
 
   const line = { lineColor: [0, 0, 0], textColor: [0, 0, 0], fillColor: [255, 255, 255] };
-  const columnStyles = {
-    0: { cellWidth: 19 }, 1: { cellWidth: 18 }, 2: { cellWidth: 30, fontStyle: 'bold' }, 3: { cellWidth: 30 },
-    4: { cellWidth: 'auto' }, 5: { cellWidth: 26, halign: 'right' }, 6: { cellWidth: 26, halign: 'right' }, 7: { cellWidth: 30, halign: 'right', fontStyle: 'bold' },
-  };
-  const openingRow = from ? [[{ content: `Opening balance as on ${dmy(from)}`, colSpan: 7, styles: { fontStyle: 'bold', halign: 'right' } }, balText(opening)]] : [];
+  // no flexible column picked → let the last text column take the spare width
+  const hasAuto = cols.some((c) => c.style.cellWidth === 'auto');
+  const columnStyles = Object.fromEntries(cols.map((c, i) => [i, (!hasAuto && i === cols.findIndex((x) => !x.style.halign)) ? { ...c.style, cellWidth: 'auto' } : c.style]));
+  const balIdx = cols.findIndex((c) => c.key === 'balance');
+  const openingRow = !from ? [] : balIdx === cols.length - 1 && cols.length > 1
+    ? [[{ content: `Opening balance as on ${dmy(from)}`, colSpan: cols.length - 1, styles: { fontStyle: 'bold', halign: 'right' } }, balText(opening)]]
+    : [[{ content: `Opening balance as on ${dmy(from)}: ${balText(opening)}`, colSpan: cols.length, styles: { fontStyle: 'bold', halign: 'right' } }]];
+  const FOOT = { dr: fmt0(tot.dr), cr: fmt0(tot.cr), balance: balText(closing) };
+  const foot = cols.map((c) => FOOT[c.key] ?? '');
+  if (!FOOT[cols[0].key]) foot[0] = 'TOTAL';
 
   autoTable(doc, {
     startY: 57,
-    head: [['Date', 'Voucher', 'Entry', 'Bill / Ref', 'Details', 'Debit (Dr)', 'Credit (Cr)', 'Balance']],
+    head: [cols.map((c) => c.label)],
     body: [...openingRow, ...body],
-    foot: [['TOTAL', '', '', '', '', fmt0(tot.dr), fmt0(tot.cr), balText(closing)]],
+    foot: [foot],
     showFoot: 'lastPage',
     theme: 'grid',
     styles: { ...line, fontSize: 8, cellPadding: 1.3, lineWidth: 0.15, valign: 'middle', overflow: 'linebreak' },
@@ -152,41 +187,6 @@ export function buildTransportLedgerPdf({ detail, rows, from = '', to = '', open
     didDrawPage: (d) => header(d.pageNumber),
   });
   if (!list.length) { doc.setFontSize(9); doc.text('No entries for this period.', M, doc.lastAutoTable.finalY + 6); }
-
-  // bill-wise summary
-  const bills = (detail?.bills || []).filter((b) => !b.is_void && (!openOnly || !b.is_settled)
-    && (!from || (b.reference_date || '') >= from) && (!to || (b.reference_date || '') <= to));
-  if (bills.length) {
-    let y = doc.lastAutoTable.finalY + 8;
-    if (y > H - 35) { doc.addPage(); header(doc.getNumberOfPages()); y = 17; }
-    const start = doc.getNumberOfPages();
-    const st = { lenaAmt: 0, lenaBal: 0, denaAmt: 0, denaBal: 0 };
-    const sBody = [...bills].sort((a, b) => String(a.reference_date).localeCompare(String(b.reference_date))).map((b) => {
-      const lena = (b.direction || (b.entry_type === 'dr' ? 'receivable' : 'payable')) === 'receivable';
-      const paid = n(b.bill_amount) - n(b.balance_amount);
-      if (lena) { st.lenaAmt += n(b.bill_amount); st.lenaBal += n(b.balance_amount); } else { st.denaAmt += n(b.bill_amount); st.denaBal += n(b.balance_amount); }
-      const overdue = !b.is_settled && b.due_date && b.due_date < new Date().toISOString().slice(0, 10);
-      return [clean(b.reference_no), dmy(b.reference_date), lena ? 'PF bill (lena)' : 'Payable (dena)', dmy(b.due_date), fmt0(b.bill_amount), fmt(paid), fmt(b.balance_amount),
-        b.is_settled ? 'SETTLED' : overdue ? 'OVERDUE' : paid > 0 ? 'PART PAID' : 'OPEN'];
-    });
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
-    doc.text(`BILL-WISE SUMMARY${openOnly ? ' (open bills only)' : ''}`, M, y - 1.8);
-    autoTable(doc, {
-      startY: y,
-      head: [['Bill / Ref', 'Date', 'Type', 'Due', 'Bill amount', 'Paid', 'Balance', 'Status']],
-      body: sBody,
-      foot: [[{ content: `Lena: ${fmt0(st.lenaAmt)} (baaki ${fmt0(st.lenaBal)})   |   Dena: ${fmt0(st.denaAmt)} (baaki ${fmt0(st.denaBal)})`, colSpan: 8, styles: { halign: 'left' } }]],
-      showFoot: 'lastPage',
-      theme: 'grid',
-      styles: { ...line, fontSize: 8, cellPadding: 1.3, lineWidth: 0.15 },
-      headStyles: { ...line, fontStyle: 'bold', halign: 'center', lineWidth: 0.25, fillColor: [230, 230, 230] },
-      footStyles: { ...line, fontStyle: 'bold', lineWidth: 0.25, fillColor: [230, 230, 230] },
-      columnStyles: { 0: { cellWidth: 50, fontStyle: 'bold' }, 1: { cellWidth: 22, halign: 'center' }, 2: { cellWidth: 30 }, 3: { cellWidth: 22, halign: 'center' },
-        4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right', fontStyle: 'bold' }, 7: { halign: 'center', fontStyle: 'bold', cellWidth: 24 } },
-      margin: { left: M, right: M, top: 13, bottom: 11 },
-      didDrawPage: () => { const p = doc.getCurrentPageInfo().pageNumber; if (p > start) header(p); },
-    });
-  }
 
   let fy = doc.lastAutoTable.finalY + 16;
   if (fy > H - 14) { doc.addPage(); header(doc.getNumberOfPages()); fy = 30; }
@@ -203,12 +203,21 @@ export function buildTransportLedgerPdf({ detail, rows, from = '', to = '', open
   return doc;
 }
 
-/** Preview with date range + open-bills filter, Print and Download. */
+/** Preview with date range, Print and Download. */
 export default function TransportLedgerPrintModal({ open, onClose, detail }) {
   const rows = useMemo(() => prepareTransportRows(detail), [detail]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [openOnly, setOpenOnly] = useState(false);
+  const [columns, setColumns] = useState(DEFAULT_TL_COLS);
+  const [showCols, setShowCols] = useState(false);
+  useEffect(() => {
+    try { const saved = JSON.parse(localStorage.getItem(COLS_KEY) || 'null'); if (Array.isArray(saved) && saved.length) setColumns(saved); } catch (_) { /* ignore */ }
+  }, []);
+  const saveCols = (next) => { setColumns(next); try { localStorage.setItem(COLS_KEY, JSON.stringify(next)); } catch (_) { /* ignore */ } };
+  const toggleCol = (key) => {
+    const next = columns.includes(key) ? columns.filter((k) => k !== key) : [...columns, key];
+    if (next.length) saveCols(next);
+  };
   const [url, setUrl] = useState(null);
   const [err, setErr] = useState('');
 
@@ -216,12 +225,12 @@ export default function TransportLedgerPrintModal({ open, onClose, detail }) {
     if (!open || !detail) return undefined;
     let u = null;
     try {
-      const doc = buildTransportLedgerPdf({ detail, rows, from, to, openOnly });
+      const doc = buildTransportLedgerPdf({ detail, rows, from, to, columns });
       u = URL.createObjectURL(doc.output('blob'));
       setUrl(u); setErr('');
     } catch (e) { setErr(e.message || 'Could not build PDF'); setUrl(null); }
     return () => { if (u) URL.revokeObjectURL(u); };
-  }, [open, detail, rows, from, to, openOnly]);
+  }, [open, detail, rows, from, to, columns]);
 
   if (!open) return null;
 
@@ -252,19 +261,40 @@ export default function TransportLedgerPrintModal({ open, onClose, detail }) {
             <div className="p-2 bg-emerald-100 rounded-lg"><Printer className="h-5 w-5 text-emerald-700" /></div>
             <div>
               <h3 className="text-base font-extrabold">Transport ledger — {detail?.ledger?.name}</h3>
-              <p className="text-xs">Statement + bill-wise summary · landscape A4</p>
+              <p className="text-xs">Ledger statement · landscape A4</p>
             </div>
           </div>
           <button onClick={() => month(0)} className={chip}>Is mahine</button>
           <button onClick={() => month(-1)} className={chip}>Pichhla mahina</button>
+          <div className="relative">
+            <button onClick={() => setShowCols((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border ${showCols ? 'bg-gray-900 text-white border-gray-900' : 'border-gray-300 hover:bg-gray-50'}`}>
+              <Settings2 className="w-4 h-4" /> Columns ({columns.length})
+            </button>
+            {showCols && (
+              <div className="absolute right-0 mt-1 z-20 w-64 bg-white border border-gray-200 rounded-xl shadow-2xl p-3">
+                <p className="text-xs font-extrabold uppercase tracking-wide mb-2">Print mein kaunse column?</p>
+                <div className="space-y-1">
+                  {TL_COLUMNS.map((c) => (
+                    <label key={c.key} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 text-sm font-semibold cursor-pointer">
+                      <input type="checkbox" className="w-4 h-4 accent-emerald-600" checked={columns.includes(c.key)} onChange={() => toggleCol(c.key)}
+                        disabled={columns.length === 1 && columns.includes(c.key)} />
+                      {c.label}
+                    </label>
+                  ))}
+                </div>
+                <button onClick={() => saveCols(DEFAULT_TL_COLS)} className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-blue-800 hover:underline">
+                  <RotateCcw className="w-3 h-3" /> Default columns
+                </button>
+                <p className="text-[11px] mt-1 text-gray-600">Choice is browser mein yaad rahega.</p>
+              </div>
+            )}
+          </div>
           <label className="text-xs font-semibold">From</label>
           <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={input} />
           <label className="text-xs font-semibold">To</label>
           <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={input} />
-          <label className="inline-flex items-center gap-1.5 text-xs font-bold">
-            <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} className="w-4 h-4 accent-emerald-600" /> Sirf baaki bills
-          </label>
-          {(from || to || openOnly) && <button onClick={() => { setFrom(''); setTo(''); setOpenOnly(false); }} className="text-xs font-bold hover:underline">Clear</button>}
+          {(from || to) && <button onClick={() => { setFrom(''); setTo(''); }} className="text-xs font-bold hover:underline">Clear</button>}
           <button onClick={print} disabled={!url} className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white text-sm font-bold rounded-lg hover:bg-emerald-700 disabled:opacity-40">
             <Printer className="h-4 w-4" /> Print
           </button>

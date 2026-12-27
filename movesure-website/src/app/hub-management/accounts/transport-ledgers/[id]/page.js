@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Loader2, AlertCircle, ArrowLeft, History, ArrowDownLeft, ArrowUpRight, RefreshCw } from 'lucide-react';
+import { Loader2, AlertCircle, ArrowLeft, History, ArrowDownLeft, ArrowUpRight, RefreshCw, Pencil } from 'lucide-react';
+import LedgerEditModal, { canEditAdvanced } from '@/components/hub-management/accounts/LedgerEditModal';
 import { useAuth } from '@/app/utils/auth';
 import { customAlert } from '@/components/common/alert-system';
 import { transportLedgersApi, transportersApi, ledgerApi } from '@/components/hub-management/accounts/api';
@@ -22,6 +23,7 @@ export default function TransportLedgerPage() {
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('bilties');
   const [reloadKey, setReloadKey] = useState(0);
+  const [showEdit, setShowEdit] = useState(false);
   const [modal, setModal] = useState(null); // 'collect' | 'give' | 'refresh'
   const [bills, setBills] = useState([]);
 
@@ -73,11 +75,28 @@ export default function TransportLedgerPage() {
 
       <div className="flex items-start justify-between mb-5 flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-black">{ledger?.name}</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-black">{ledger?.name}</h1>
+            <button onClick={() => setShowEdit(true)} title="Edit details"
+              className="p-1.5 rounded-lg border border-gray-300 hover:bg-blue-50 text-blue-800"><Pencil className="w-4 h-4" /></button>
+          </div>
           <p className="text-sm text-black mt-0.5">
             {profile?.transport_gstin ? `GSTIN ${profile.transport_gstin}` : 'No GSTIN'} · {transports.length} transport row{transports.length === 1 ? '' : 's'}
             {profile?.allow_zero_kaat ? ' · zero kaat allowed' : ''}
           </p>
+          {ledger?.description
+            ? <p className="text-sm text-gray-700 mt-1 whitespace-pre-line line-clamp-2">{ledger.description}</p>
+            : <button onClick={() => setShowEdit(true)} className="text-xs font-semibold text-gray-500 hover:text-blue-800 mt-1">+ Note likho</button>}
+          <LedgerEditModal
+            isOpen={showEdit}
+            onClose={() => setShowEdit(false)}
+            ledger={ledger}
+            balance={balance}
+            userId={user?.id}
+            advanced={canEditAdvanced(user)}
+            onSaved={() => { setShowEdit(false); refresh(); }}
+            onDeactivated={() => router.push('/hub-management/accounts/transport-ledgers')}
+          />
         </div>
         <div className="flex gap-2 flex-wrap">
           <button onClick={() => openPay('collect')}

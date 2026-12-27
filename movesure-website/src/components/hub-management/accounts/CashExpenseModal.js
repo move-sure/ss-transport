@@ -3,13 +3,16 @@
 import { useState, useEffect } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import { cashManagerApi, ledgerApi } from './api';
+import CashLedgerSelect from './CashLedgerSelect';
 import { todayLocalDate } from './helpers';
 
 const inputCls = 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-black focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500';
 
 // A plain cash expense straight from the cash box — rent, tea, stationery,
 // whatever doesn't belong to Delivery / Truck Bhada / Labour Kharcha.
-export default function CashExpenseModal({ isOpen, onClose, branchId, userId, onSuccess }) {
+export default function CashExpenseModal({ isOpen, onClose, branchId, userId, onSuccess, cashLedgerId: presetGalla = '' }) {
+  const [cashLedgerId, setCashLedgerId] = useState(presetGalla);
+  useEffect(() => { if (isOpen) setCashLedgerId(presetGalla || ''); }, [isOpen, presetGalla]);
   const [expenseLedgerId, setExpenseLedgerId] = useState('');
   const [expenseLedgers, setExpenseLedgers] = useState([]);
   const [loadingLedgers, setLoadingLedgers] = useState(false);
@@ -20,7 +23,7 @@ export default function CashExpenseModal({ isOpen, onClose, branchId, userId, on
 
   useEffect(() => {
     if (!isOpen) return;
-    setExpenseLedgerId(''); setAmount(''); setReferenceNo(''); setError(null);
+    setExpenseLedgerId(''); setAmount(''); setReferenceNo(''); setError(null); setSaving(false);
     (async () => {
       setLoadingLedgers(true);
       try {
@@ -55,6 +58,7 @@ export default function CashExpenseModal({ isOpen, onClose, branchId, userId, on
         expense_ledger_id: expenseLedgerId,
         amount: Number(amount),
         reference_no: referenceNo.trim() || undefined,
+        ...(cashLedgerId ? { cash_ledger_id: cashLedgerId } : {}),
         date: todayLocalDate(),
         created_by: userId,
       });
@@ -73,6 +77,7 @@ export default function CashExpenseModal({ isOpen, onClose, branchId, userId, on
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100"><X className="w-5 h-5 text-black" /></button>
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <CashLedgerSelect branchId={branchId} value={cashLedgerId} onChange={setCashLedgerId} amount={amount} outflow />
           {error && <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">{error}</div>}
           <div>
             <label className="block text-sm font-medium text-black mb-1">Expense Type</label>

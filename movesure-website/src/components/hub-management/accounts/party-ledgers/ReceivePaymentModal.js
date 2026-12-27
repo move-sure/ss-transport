@@ -5,6 +5,7 @@ import { X, Loader2, AlertCircle } from 'lucide-react';
 import { partyLedgersApi } from '../api';
 import { formatINR, formatDate, todayLocalDate } from '../helpers';
 import PaymentModeField from '../PaymentModeField';
+import { rememberGalla } from '../CashLedgerSelect';
 import { inputCls } from './shared';
 
 /**
@@ -16,6 +17,7 @@ export default function ReceivePaymentModal({ isOpen, onClose, ledger, openBills
   const [amountTouched, setAmountTouched] = useState(false);
   const [mode, setMode] = useState('cash');
   const [bankLedgerId, setBankLedgerId] = useState('');
+  const [cashLedgerId, setCashLedgerId] = useState('');
   const [date, setDate] = useState(todayLocalDate());
   const [narration, setNarration] = useState('');
   const [alloc, setAlloc] = useState({}); // bill id -> amount string
@@ -25,7 +27,7 @@ export default function ReceivePaymentModal({ isOpen, onClose, ledger, openBills
 
   useEffect(() => {
     if (!isOpen) return;
-    setAmount(''); setAmountTouched(false); setMode('cash'); setBankLedgerId('');
+    setAmount(''); setAmountTouched(false); setMode('cash'); setBankLedgerId(''); setCashLedgerId('');
     setDate(todayLocalDate()); setNarration(''); setAlloc({}); setFilter(''); setError(null); setSaving(false);
   }, [isOpen]);
 
@@ -59,6 +61,7 @@ export default function ReceivePaymentModal({ isOpen, onClose, ledger, openBills
         amount: effectiveAmount,
         payment_mode: mode,
         bank_ledger_id: mode === 'bank' && bankLedgerId ? bankLedgerId : null,
+        ...(mode === 'cash' && cashLedgerId ? { cash_ledger_id: cashLedgerId } : {}),
         ...(allocations.length ? { allocations } : {}),
         date,
         narration: narration.trim() || null,
@@ -101,7 +104,8 @@ export default function ReceivePaymentModal({ isOpen, onClose, ledger, openBills
           </div>
 
           <PaymentModeField branchId={ledger?.branch_id} mode={mode} onModeChange={setMode}
-            bankLedgerId={bankLedgerId} onBankChange={setBankLedgerId} />
+            bankLedgerId={bankLedgerId} onBankChange={(v) => setBankLedgerId(v)}
+            cashLedgerId={cashLedgerId} onCashChange={(v) => { setCashLedgerId(v); rememberGalla(v); }} amount={amount} />
 
           <div>
             <div className="flex items-center justify-between mb-1">

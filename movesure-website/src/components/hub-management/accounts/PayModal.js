@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import { formatINR, todayLocalDate } from './helpers';
 import PaymentModeField from './PaymentModeField';
+import { rememberGalla } from './CashLedgerSelect';
 
 /**
  * Shared "how much, cash or bank" form — used for Collect Payment / Give
@@ -15,12 +16,13 @@ export default function PayModal({ isOpen, onClose, title, subtitle, bills = [],
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState('cash');
   const [bankLedgerId, setBankLedgerId] = useState('');
+  const [cashLedgerId, setCashLedgerId] = useState('');
   const [billId, setBillId] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (isOpen) { setAmount(''); setMode('cash'); setBankLedgerId(''); setBillId(''); setError(null); }
+    if (isOpen) { setAmount(''); setMode('cash'); setBankLedgerId(''); setCashLedgerId(''); setBillId(''); setError(null); setSaving(false); }
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -42,6 +44,7 @@ export default function PayModal({ isOpen, onClose, title, subtitle, bills = [],
       // clock/timezone to decide what "today" means for this entry.
       const payload = { amount: Number(amount), payment_mode: mode, date: todayLocalDate() };
       if (mode === 'bank' && bankLedgerId) payload.bank_ledger_id = bankLedgerId;
+      if (mode === 'cash' && cashLedgerId) { payload.cash_ledger_id = cashLedgerId; rememberGalla(cashLedgerId); }
       if (billId) payload.bill_reference_id = billId;
       await onSubmit(payload);
     } catch (err) {
@@ -88,6 +91,9 @@ export default function PayModal({ isOpen, onClose, title, subtitle, bills = [],
               onModeChange={setMode}
               bankLedgerId={bankLedgerId}
               onBankChange={setBankLedgerId}
+              cashLedgerId={cashLedgerId}
+              onCashChange={setCashLedgerId}
+              amount={amount}
             />
           </div>
 

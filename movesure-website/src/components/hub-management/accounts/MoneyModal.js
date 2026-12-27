@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { X, Loader2, ArrowDownCircle, ArrowUpCircle, CheckCircle2 } from 'lucide-react';
 import { inr, todayLocalDate, balanceText, TONE_TEXT, openBillsFor, friendlyError } from './helpers';
 import PaymentModeField from './PaymentModeField';
+import { rememberGalla, refreshCashLedgers } from './CashLedgerSelect';
 
 /**
  * One simple money form: "Paisa Aaya" (we received) or "Paisa Diya" (we paid).
@@ -14,7 +15,7 @@ import PaymentModeField from './PaymentModeField';
  * kind: 'aaya' | 'diya'
  * onSubmit(payload) → { amount, payment_mode, bank_ledger_id?, bill_reference_id?, date, narration? }
  */
-export default function MoneyModal({ isOpen, onClose, kind = 'aaya', partyName, balance, bills = [], branchId, onSubmit }) {
+export default function MoneyModal({ isOpen, onClose, kind = 'aaya', partyName, balance, bills = [], branchId, initialAmount, initialNote, onSubmit }) {
   const aaya = kind === 'aaya';
   const direction = aaya ? 'receivable' : 'payable';
   const open = useMemo(() => openBillsFor(bills, direction), [bills, direction]);
@@ -22,6 +23,7 @@ export default function MoneyModal({ isOpen, onClose, kind = 'aaya', partyName, 
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState('cash');
   const [bankLedgerId, setBankLedgerId] = useState('');
+  const [cashLedgerId, setCashLedgerId] = useState('');
   const [date, setDate] = useState(todayLocalDate());
   const [note, setNote] = useState('');
   const [billChoice, setBillChoice] = useState('auto'); // 'auto' | 'none' | bill id
@@ -31,10 +33,10 @@ export default function MoneyModal({ isOpen, onClose, kind = 'aaya', partyName, 
 
   useEffect(() => {
     if (isOpen) {
-      setAmount(''); setMode('cash'); setBankLedgerId(''); setDate(todayLocalDate());
-      setNote(''); setBillChoice('auto'); setShowBillPick(false); setError(null); setSaving(false);
+      setAmount(initialAmount ? String(initialAmount) : ''); setMode('cash'); setBankLedgerId(''); setCashLedgerId(''); setDate(todayLocalDate());
+      setNote(initialNote || ''); setBillChoice('auto'); setShowBillPick(false); setError(null); setSaving(false);
     }
-  }, [isOpen]);
+  }, [isOpen, initialAmount, initialNote]);
 
   const amt = Number(amount) || 0;
 
@@ -70,9 +72,11 @@ export default function MoneyModal({ isOpen, onClose, kind = 'aaya', partyName, 
     try {
       const payload = { amount: amt, payment_mode: mode, date: date || todayLocalDate() };
       if (mode === 'bank' && bankLedgerId) payload.bank_ledger_id = bankLedgerId;
+      if (mode === 'cash' && cashLedgerId) { payload.cash_ledger_id = cashLedgerId; rememberGalla(cashLedgerId); }
       if (settle?.bill) payload.bill_reference_id = settle.bill.id;
       if (note.trim()) payload.narration = note.trim();
       await onSubmit(payload);
+      if (payload.cash_ledger_id || mode === 'cash') refreshCashLedgers(branchId).catch(() => {});
     } catch (err) {
       setError(friendlyError(err.message));
       setSaving(false);
@@ -130,7 +134,8 @@ export default function MoneyModal({ isOpen, onClose, kind = 'aaya', partyName, 
 
           <div>
             <label className="block text-sm font-bold mb-1">Kaise? <span className="font-normal text-gray-700">(cash or bank)</span></label>
-            <PaymentModeField branchId={branchId} mode={mode} onModeChange={setMode} bankLedgerId={bankLedgerId} onBankChange={setBankLedgerId} />
+            <PaymentModeField branchId={branchId} mode={mode} onModeChange={setMode} bankLedgerId={bankLedgerId} onBankChange={setBankLedgerId}
+              cashLedgerId={cashLedgerId} onCashChange={setCashLedgerId} amount={amt} outflow={!aaya} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">

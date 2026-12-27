@@ -14,7 +14,7 @@ export default function AddPartyModal({ isOpen, onClose, title, fields, onSubmit
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (isOpen) { setValues({}); setError(null); }
+    if (isOpen) { setValues({}); setError(null); setSaving(false); }
   }, [isOpen]);
 
   if (!isOpen) return null;

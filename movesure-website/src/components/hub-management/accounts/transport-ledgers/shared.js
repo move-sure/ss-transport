@@ -72,3 +72,28 @@ export const daysAgo = (n) => {
   d.setDate(d.getDate() - n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+
+// ── Hub unloading status ────────────────────────────────────────────────────
+export const HUB_STATUS = {
+  crossing_done: { label: 'Crossing done', short: 'Crossing', bar: 'bg-emerald-500', badge: 'bg-emerald-600 text-white border-emerald-600', soft: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  in_godown: { label: 'Godown mein hai', short: 'Godown', bar: 'bg-blue-500', badge: 'bg-blue-600 text-white border-blue-600', soft: 'bg-blue-50 text-blue-800 border-blue-200' },
+  short: { label: 'Short', short: 'Short', bar: 'bg-amber-400', badge: 'bg-amber-500 text-white border-amber-500', soft: 'bg-amber-50 text-amber-900 border-amber-200' },
+  not_received: { label: 'Nahi aaya', short: 'Nahi aaya', bar: 'bg-rose-500', badge: 'bg-rose-600 text-white border-rose-600', soft: 'bg-rose-50 text-rose-800 border-rose-200' },
+  delivered_from_godown: { label: 'Godown se delivery', short: 'Delivered', bar: 'bg-gray-500', badge: 'bg-gray-600 text-white border-gray-600', soft: 'bg-gray-100 text-gray-800 border-gray-300' },
+  pending: { label: 'Pending', short: 'Pending', bar: 'bg-gray-200', badge: 'bg-white text-black border-gray-400 border-dashed', soft: 'bg-white text-black border-gray-300 border-dashed' },
+};
+export const HUB_ORDER = ['crossing_done', 'in_godown', 'short', 'not_received', 'delivered_from_godown', 'pending'];
+export const hubKey = (r) => r?.hub?.status || 'pending';
+export const hubText = (h) => {
+  if (!h?.status) return 'Pending';
+  if (h.status === 'crossing_done') return `Crossing done${h.transport_name ? ` → ${h.transport_name}` : ''}`;
+  if (h.status === 'short') return `Short ${h.received_packages ?? '?'}/${h.total_packages ?? '?'}`;
+  return HUB_STATUS[h.status]?.label || h.label || h.status;
+};
+
+// Bilties for the hub's own city (Kanpur) are delivered from our godown — never "crossing done".
+const LOCAL_RE = /\b(KANPUR|KNP|CNB)\b/i;
+export function isLocalBilty(r, cityCodes = {}) {
+  const code = String(cityCodes[r?.station_city_id] || r?.to_city_code || '').toUpperCase();
+  return LOCAL_RE.test(String(r?.station || '')) || ['KNP', 'CNB', 'KANPUR'].includes(code);
+}

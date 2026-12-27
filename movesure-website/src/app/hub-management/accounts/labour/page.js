@@ -8,6 +8,7 @@ import { labourApi } from '@/components/hub-management/accounts/api';
 import { customAlert } from '@/components/common/alert-system';
 import { inr } from '@/components/hub-management/accounts/helpers';
 import PartyMasterDetail from '@/components/hub-management/accounts/PartyMasterDetail';
+import { canEditAdvanced } from '@/components/hub-management/accounts/LedgerEditModal';
 import AddLabourExpenseModal from '@/components/hub-management/accounts/AddLabourExpenseModal';
 import MoneyModal from '@/components/hub-management/accounts/MoneyModal';
 import LabourLedgerPrintModal from '@/components/hub-management/accounts/LabourLedgerPrintModal';
@@ -43,6 +44,7 @@ export default function LabourKharchaPage() {
       detailFn={labourApi.get}
       branchId={effectiveBranchId}
       userId={user.id}
+      canAdvanced={canEditAdvanced(user)}
       entryLabels={{ dr: 'Lena +', cr: 'Kaam' }}
     >
       {({ detail, refreshDetail }) => (
@@ -63,6 +65,8 @@ export default function LabourKharchaPage() {
             isOpen={showAddExpense}
             onClose={() => setShowAddExpense(false)}
             subtitle={`Save karne par ${detail.ledger?.name} ka "Dena hai" badh jayega.`}
+            ledgerId={detail.ledger?.id}
+            labourName={detail.ledger?.name}
             onSubmit={async (payload) => {
               await labourApi.addExpense(detail.ledger.id, { branch_id: effectiveBranchId, ...payload, created_by: user.id });
               setShowAddExpense(false);

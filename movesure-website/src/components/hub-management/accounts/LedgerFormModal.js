@@ -23,7 +23,7 @@ function isDebtorCreditorGroup(groupId, flatGroups) {
 
 const emptyForm = {
   name: '', group_id: '', opening_balance: 0, opening_balance_type: 'dr',
-  opening_balance_date: '', gstin: '', pan: '', address: '', phone: '', email: '',
+  opening_balance_date: '', gstin: '', pan: '', address: '', phone: '', email: '', description: '',
   city_id: '', credit_period_days: '', credit_limit: '', is_bill_wise: false,
 };
 
@@ -50,6 +50,7 @@ export default function LedgerFormModal({ isOpen, onClose, initialData, flatGrou
         opening_balance_date: initialData.opening_balance_date || todayLocalDate(),
         gstin: initialData.gstin || '', pan: initialData.pan || '', address: initialData.address || '',
         phone: initialData.phone || '', email: initialData.email || '', city_id: initialData.city_id || '',
+        description: initialData.description || '',
         credit_period_days: initialData.credit_period_days ?? '', credit_limit: initialData.credit_limit ?? '',
         is_bill_wise: !!initialData.is_bill_wise,
       });
@@ -94,6 +95,8 @@ export default function LedgerFormModal({ isOpen, onClose, initialData, flatGrou
     if (form.address.trim()) payload.address = form.address.trim();
     if (form.phone.trim()) payload.phone = form.phone.trim();
     if (form.email.trim()) payload.email = form.email.trim();
+    // description: sent on edit even when empty, so a note can be cleared (needs migration 032)
+    if (isEdit ? (form.description || '') !== (initialData?.description || '') : form.description.trim()) payload.description = form.description.trim().slice(0, 500);
     if (form.city_id) payload.city_id = form.city_id;
     if (form.credit_period_days !== '') payload.credit_period_days = Number(form.credit_period_days);
     if (form.credit_limit !== '') payload.credit_limit = Number(form.credit_limit);
@@ -177,6 +180,15 @@ export default function LedgerFormModal({ isOpen, onClose, initialData, flatGrou
               className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" />
             Maintain bill-by-bill (enables bill selection when raising bills / collecting payments)
           </label>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <label className="block text-sm font-medium text-black mb-1">Note / Description <span className="font-normal">(optional)</span></label>
+              <span className="text-xs text-black">{(form.description || '').length}/500</span>
+            </div>
+            <textarea rows={2} maxLength={500} value={form.description || ''} onChange={(e) => set('description', e.target.value)} className={inputCls}
+              placeholder="e.g. Truck owner, 2 trucks. Bhada settled every month end." />
+          </div>
 
           <button type="button" onClick={() => setShowDetails((s) => !s)}
             className="flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800">

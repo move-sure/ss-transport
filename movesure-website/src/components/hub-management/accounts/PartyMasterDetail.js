@@ -1,15 +1,19 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import Link from 'next/link';
 import {
   Loader2, AlertCircle, Plus, Search, ArrowLeft, Phone, Pencil, RefreshCw,
-  MessageCircle, BookOpen, FileText, Inbox,
+  MessageCircle, BookOpen, FileText, Inbox, CheckSquare,
 } from 'lucide-react';
 import { inr, formatDate, todayLocalDate, balanceText, TONE_TEXT, TONE_BG } from './helpers';
 import { customAlert } from '@/components/common/alert-system';
 import BillsTable from './BillsTable';
 import AddPartyModal from './AddPartyModal';
 import EditVoucherModal from './EditVoucherModal';
+import BulkSelectBar from './BulkSelectBar';
+import { useBulkDelete } from './useBulkDelete';
+import LedgerEditModal from './LedgerEditModal';
 
 /**
  * Simple "khata" screen shared by Transport, Truck Bhada and Labour.
@@ -25,6 +29,9 @@ export default function PartyMasterDetail({
   branchId, userId,
   entryLabels = { dr: 'Bill (lena)', cr: 'Bill (dena)' },
   emptyAction,
+  onPrintBill, // optional (bill, detail) => void — adds a Print button on each bill
+  onEditEntry, // optional (row, detail) => true if the screen opens its own edit form
+  canAdvanced = false, // accountant / owner: opening balance + deactivate in Edit details
   children,
 }) {
   const [list, setList] = useState([]);
@@ -45,6 +52,10 @@ export default function PartyMasterDetail({
 
   const [showAdd, setShowAdd] = useState(false);
   const [editVoucherId, setEditVoucherId] = useState(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [showEditDetails, setShowEditDetails] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const longPress = useRef(null);
 
   const loadList = useCallback(async () => {
     if (!branchId) return;
@@ -63,6 +74,28 @@ export default function PartyMasterDetail({
 
   useEffect(() => { loadList(); }, [loadList]);
 
+  // deep link: ?ledger=<id> opens that party (used by Challan Hisab)
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('ledger');
+    if (id) setSelectedId(id);
+  }, []);
+
+  // "Challan 0441" in a narration → link to Challan Hisab
+  const withChallanLink = (text) => {
+    const t = String(text || '-');
+    const m = t.match(/Challan\s+([A-Za-z0-9-]+)/i);
+    if (!m) return t;
+    const i = m.index;
+    return (
+      <>
+        {t.slice(0, i)}
+        <Link href={`/hub-management/accounts/challans/${encodeURIComponent(m[1])}`} onClick={(e) => e.stopPropagation()}
+          className="font-bold text-indigo-700 hover:underline">{m[0]}</Link>
+        {t.slice(i + m[0].length)}
+      </>
+    );
+  };
+
   const loadDetail = useCallback(async (id, quiet = false) => {
     if (!id) return;
     try {
@@ -78,9 +111,20 @@ export default function PartyMasterDetail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { if (selectedId) { setTab('khata'); loadDetail(selectedId); } }, [selectedId, loadDetail]);
+  useEffect(() => { if (selectedId) { setTab('khata'); setSelectMode(false); loadDetail(selectedId); } }, [selectedId, loadDetail]);
 
   const refreshDetail = () => { loadDetail(selectedId, true); loadList(); };
+
+  const bulk = useBulkDelete({
+    userId,
+    onDone: (res) => {
+      customAlert(res.message || 'Done', res.failed ? 'warning' : 'success');
+      loadDetail(selectedId, true);
+      loadList();
+      if (!res.failed) setSelectMode(false);
+    },
+  });
+  const exitSelect = () => { setSelectMode(false); bulk.clear(); };
 
   // ── list: totals + filters ──
   const totals = useMemo(() => {
@@ -96,7 +140,7 @@ export default function PartyMasterDetail({
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
     return list
-      .filter((p) => !q || p.name.toLowerCase().includes(q) || String(p.phone || '').includes(q))
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || String(p.phone || '').includes(q) || String(p.description || '').toLowerCase().includes(q))
       .filter((p) => {
         const b = Number(p.balance) || 0;
         if (sideFilter === 'lena') return b > 0 && p.balance_type === 'dr';
@@ -118,6 +162,17 @@ export default function PartyMasterDetail({
       .filter((s) => (!lo || s.voucher_date >= lo) && (!hi || s.voucher_date <= hi))
       .reverse();
   }, [detail, range, from, to]);
+
+  const selectable = khata.filter((s) => s.voucher_id);
+  const selectedRows = selectable.filter((s) => bulk.selected.has(s.voucher_id));
+  const allSelected = selectable.length > 0 && selectedRows.length === selectable.length;
+  const toggleAll = () => bulk.setSelected(allSelected ? new Set() : new Set(selectable.map((s) => s.voucher_id)));
+  // Long-press a row (phone) → select mode with that row ticked
+  const pressStart = (id) => {
+    if (!id || selectMode) return;
+    longPress.current = setTimeout(() => { setSelectMode(true); bulk.setSelected(new Set([id])); }, 550);
+  };
+  const pressEnd = () => clearTimeout(longPress.current);
 
   const entryKind = (s) => {
     if (s.voucher_type === 'receipt') return { label: 'Paisa Aaya', cls: 'bg-emerald-100 text-emerald-800' };
@@ -225,6 +280,7 @@ export default function PartyMasterDetail({
                   <div className="min-w-0 flex-1">
                     <p className="text-base font-bold truncate">{p.name}</p>
                     {p.phone && <p className="text-xs text-gray-700">{p.phone}</p>}
+                    {p.description && <p className="text-xs text-gray-600 truncate">{String(p.description).slice(0, 60)}</p>}
                   </div>
                   <div className="text-right flex-shrink-0">
                     <p className={`text-base font-extrabold ${TONE_TEXT[b.tone]}`}>{Number(p.balance) ? `₹${inr(p.balance)}` : '—'}</p>
@@ -260,7 +316,23 @@ export default function PartyMasterDetail({
                 </button>
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div className="min-w-0">
-                    <h2 className="text-2xl font-extrabold break-words">{detail.ledger?.name}</h2>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-2xl font-extrabold break-words">{detail.ledger?.name}</h2>
+                      <button onClick={() => setShowEditDetails(true)} title="Edit details"
+                        className="p-1.5 rounded-lg border border-gray-300 hover:bg-blue-50 hover:border-blue-300 text-blue-800">
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                    </div>
+                    {detail.ledger?.description ? (
+                      <p className={`text-sm text-gray-700 mt-0.5 whitespace-pre-line ${noteOpen ? '' : 'line-clamp-2'}`}>
+                        {detail.ledger.description}
+                        {!noteOpen && String(detail.ledger.description).length > 120 && (
+                          <button onClick={() => setNoteOpen(true)} className="ml-1 text-xs font-bold text-blue-800">…more</button>
+                        )}
+                      </p>
+                    ) : (
+                      <button onClick={() => setShowEditDetails(true)} className="text-xs font-semibold text-gray-500 hover:text-blue-800 mt-0.5">+ Note likho</button>
+                    )}
                     <div className="flex items-center gap-3 flex-wrap text-sm mt-1">
                       {detail.ledger?.phone && (
                         <a href={`tel:${detail.ledger.phone}`} className="inline-flex items-center gap-1 font-semibold text-blue-700"><Phone className="w-4 h-4" /> {detail.ledger.phone}</a>
@@ -302,6 +374,11 @@ export default function PartyMasterDetail({
                 </div>
                 {tab === 'khata' && (
                   <div className="flex items-center gap-1.5 flex-wrap">
+                    <button onClick={() => (selectMode ? exitSelect() : setSelectMode(true))}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-bold border ${selectMode ? 'bg-rose-600 text-white border-rose-600' : 'bg-white border-gray-300 hover:bg-gray-50'}`}>
+                      <CheckSquare className="w-4 h-4" /> {selectMode ? 'Select band karo' : 'Select'}
+                    </button>
+                    <span className="w-px h-6 bg-gray-300 mx-1" />
                     {[{ id: 'all', label: 'Sab' }, { id: 'today', label: 'Aaj' }, { id: 'month', label: 'Is mahine' }, { id: 'custom', label: 'Dates' }].map((r) => (
                       <button key={r.id} onClick={() => setRange(r.id)}
                         className={`px-3 py-1.5 rounded-lg text-sm font-bold border ${range === r.id ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white border-gray-300 hover:bg-gray-50'}`}>
@@ -321,7 +398,7 @@ export default function PartyMasterDetail({
 
               {tab === 'bills' ? (
                 <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-                  <BillsTable bills={(detail.bills || []).filter((b) => !b.is_void)} loading={false} />
+                  <BillsTable bills={(detail.bills || []).filter((b) => !b.is_void)} loading={false} onPrint={onPrintBill ? (b) => onPrintBill(b, detail) : undefined} />
                 </div>
               ) : (
                 <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
@@ -337,6 +414,11 @@ export default function PartyMasterDetail({
                       <table className="w-full text-[15px] hidden md:table">
                         <thead className="bg-gray-100 text-xs uppercase tracking-wide">
                           <tr>
+                            {selectMode && (
+                              <th className="pl-4 py-3 w-8">
+                                <input type="checkbox" checked={allSelected} onChange={toggleAll} className="w-5 h-5 accent-rose-600" title="Sab select (filter ke hisab se)" />
+                              </th>
+                            )}
                             <th className="text-left px-4 py-3 font-bold">Date</th>
                             <th className="text-left px-4 py-3 font-bold">Entry</th>
                             <th className="text-left px-4 py-3 font-bold">Detail</th>
@@ -350,20 +432,30 @@ export default function PartyMasterDetail({
                             const k = entryKind(s);
                             const rb = balanceText(s.running_balance_type, s.running_balance);
                             return (
-                              <tr key={`${s.voucher_id}-${i}`} className="hover:bg-gray-50">
+                              <tr key={`${s.voucher_id}-${i}`}
+                                onClick={selectMode && s.voucher_id ? () => bulk.toggle(s.voucher_id) : undefined}
+                                className={`${bulk.selected.has(s.voucher_id) && selectMode ? 'bg-rose-50' : 'hover:bg-gray-50'} ${selectMode ? 'cursor-pointer' : ''}`}>
+                                {selectMode && (
+                                  <td className="pl-4 py-3 align-top" onClick={(e) => e.stopPropagation()}>
+                                    {s.voucher_id && <input type="checkbox" checked={bulk.selected.has(s.voucher_id)} onChange={() => bulk.toggle(s.voucher_id)} className="w-5 h-5 accent-rose-600" />}
+                                  </td>
+                                )}
                                 <td className="px-4 py-3 whitespace-nowrap font-semibold">
                                   {formatDate(s.voucher_date)}
                                   {s.time && <span className="block text-xs font-normal text-gray-700">{new Date(s.time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>}
                                 </td>
                                 <td className="px-4 py-3"><span className={`px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${k.cls}`}>{k.label}</span></td>
-                                <td className="px-4 py-3">{s.narration || '-'}</td>
+                                <td className="px-4 py-3">
+                                  {withChallanLink(s.narration)}
+                                  {selectMode && bulk.failMsgs[s.voucher_id] && <p className="text-xs font-bold text-rose-700 mt-0.5">✗ {bulk.failMsgs[s.voucher_id]}</p>}
+                                </td>
                                 <td className="px-4 py-3 text-right font-extrabold whitespace-nowrap">₹{inr(s.amount)}</td>
                                 <td className={`px-4 py-3 text-right font-bold whitespace-nowrap ${TONE_TEXT[rb.tone]}`}>
                                   ₹{inr(s.running_balance)} <span className="text-xs">{rb.short ? rb.short[0] : ''}</span>
                                 </td>
                                 <td className="px-4 py-3 text-right">
-                                  {s.voucher_id && (
-                                    <button onClick={() => setEditVoucherId(s.voucher_id)}
+                                  {s.voucher_id && !selectMode && (
+                                    <button onClick={() => { if (!onEditEntry?.(s, detail)) setEditVoucherId(s.voucher_id); }}
                                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs font-bold hover:bg-blue-50 hover:border-blue-300 text-blue-800">
                                       <Pencil className="w-3.5 h-3.5" /> Edit
                                     </button>
@@ -381,19 +473,26 @@ export default function PartyMasterDetail({
                           const k = entryKind(s);
                           const rb = balanceText(s.running_balance_type, s.running_balance);
                           return (
-                            <div key={`${s.voucher_id}-m-${i}`} className="p-4 flex items-start gap-3">
+                            <div key={`${s.voucher_id}-m-${i}`}
+                              onTouchStart={() => pressStart(s.voucher_id)} onTouchEnd={pressEnd} onTouchMove={pressEnd}
+                              onClick={selectMode && s.voucher_id ? () => bulk.toggle(s.voucher_id) : undefined}
+                              className={`p-4 flex items-start gap-3 select-none ${selectMode && bulk.selected.has(s.voucher_id) ? 'bg-rose-50' : ''}`}>
+                              {selectMode && s.voucher_id && (
+                                <input type="checkbox" checked={bulk.selected.has(s.voucher_id)} readOnly className="w-5 h-5 mt-0.5 accent-rose-600 pointer-events-none" />
+                              )}
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2">
                                   <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${k.cls}`}>{k.label}</span>
                                   <span className="text-xs font-semibold">{formatDate(s.voucher_date)}</span>
                                 </div>
-                                <p className="text-sm mt-1 break-words">{s.narration || '-'}</p>
+                                <p className="text-sm mt-1 break-words">{withChallanLink(s.narration)}</p>
                                 <p className={`text-xs font-bold mt-1 ${TONE_TEXT[rb.tone]}`}>Balance ₹{inr(s.running_balance)} {rb.short}</p>
+                                {selectMode && bulk.failMsgs[s.voucher_id] && <p className="text-xs font-bold text-rose-700 mt-0.5">✗ {bulk.failMsgs[s.voucher_id]}</p>}
                               </div>
                               <div className="text-right">
                                 <p className="text-lg font-extrabold">₹{inr(s.amount)}</p>
-                                {s.voucher_id && (
-                                  <button onClick={() => setEditVoucherId(s.voucher_id)} className="mt-1 text-xs font-bold text-blue-800 underline">Edit</button>
+                                {s.voucher_id && !selectMode && (
+                                  <button onClick={() => { if (!onEditEntry?.(s, detail)) setEditVoucherId(s.voucher_id); }} className="mt-1 text-xs font-bold text-blue-800 underline">Edit</button>
                                 )}
                               </div>
                             </div>
@@ -403,6 +502,17 @@ export default function PartyMasterDetail({
                     </>
                   )}
                 </div>
+              )}
+              {tab === 'khata' && selectMode && (
+                <>
+                  <div className="md:hidden flex items-center justify-between bg-white border border-gray-200 rounded-xl px-4 py-2">
+                    <label className="flex items-center gap-2 text-sm font-bold">
+                      <input type="checkbox" checked={allSelected} onChange={toggleAll} className="w-5 h-5 accent-rose-600" /> Sab select
+                    </label>
+                    <span className="text-xs">{selectedRows.length} / {selectable.length}</span>
+                  </div>
+                  <BulkSelectBar rows={selectedRows} bulk={bulk} entryLabel={(r) => entryKind(r).label} onClear={() => bulk.clear()} />
+                </>
               )}
               <p className="text-xs text-gray-700">
                 <b>L</b> = Lena hai (they owe us) · <b>D</b> = Dena hai (we owe them). Galat entry? <b>Edit</b> dabao — amount badlo ya delete karo.
@@ -420,6 +530,23 @@ export default function PartyMasterDetail({
           onDone={() => { setEditVoucherId(null); refreshDetail(); }}
         />
       )}
+
+      <LedgerEditModal
+        isOpen={showEditDetails}
+        onClose={() => setShowEditDetails(false)}
+        ledger={detail?.ledger}
+        balance={detail?.balance}
+        userId={userId}
+        advanced={canAdvanced}
+        onSaved={(updated) => {
+          setShowEditDetails(false);
+          // patch header + left list now, refetch in the background
+          setDetail((d) => (d ? { ...d, ledger: { ...d.ledger, ...updated } } : d));
+          setList((l) => l.map((p) => (p.id === updated.id ? { ...p, name: updated.name, phone: updated.phone, description: updated.description } : p)));
+          loadDetail(selectedId, true);
+        }}
+        onDeactivated={() => { setShowEditDetails(false); setSelectedId(null); setDetail(null); loadList(); }}
+      />
 
       <AddPartyModal
         isOpen={showAdd}

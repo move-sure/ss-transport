@@ -4,13 +4,33 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   BookUser, ScrollText, History, ArrowRight,
-  Truck, Wallet, Package, Users, Loader2,
+  Truck, Wallet, Package, Users, Loader2, ClipboardList, ClipboardCheck,
 } from 'lucide-react';
 import { useBranch } from '@/components/hub-management/accounts/useBranch';
-import { transportersApi } from '@/components/hub-management/accounts/api';
+import { transportersApi, challanAccountsApi, hubApi, transportLedgersApi } from '@/components/hub-management/accounts/api';
 import { formatINR } from '@/components/hub-management/accounts/helpers';
 
 const DAILY_CARDS = [
+  {
+    id: 'drivers', name: 'Truck Bhada', icon: Truck, color: 'from-blue-500 to-indigo-600',
+    description: 'What you owe each driver, per trip.',
+    path: '/hub-management/accounts/drivers',
+  },
+  {
+    id: 'labour', name: 'Labour Kharcha', icon: Users, color: 'from-cyan-500 to-blue-600',
+    description: 'What you owe your loading labour, itemized per trip.',
+    path: '/hub-management/accounts/labour',
+  },
+  {
+    id: 'transport-challans', name: 'Hub Challans', icon: ClipboardCheck, color: 'from-emerald-500 to-teal-600',
+    description: 'Truck unload: har bilty Crossing / Godown / Short / Nahi aaya, phir Complete.',
+    path: '/hub-management/accounts/transport-challans',
+  },
+  {
+    id: 'challans', name: 'Challan Hisab', icon: ClipboardList, color: 'from-indigo-500 to-violet-600',
+    description: 'Truck bhada, loading, unloading aur bacha — har challan ka.',
+    path: '/hub-management/accounts/challans',
+  },
   {
     id: 'transporters', name: 'Transport Khata', icon: Truck, color: 'from-emerald-500 to-teal-600',
     description: 'Bill a transporter, collect from them, or give an advance.',
@@ -25,16 +45,6 @@ const DAILY_CARDS = [
     id: 'cash-register', name: 'Cash Manager (Galla)', icon: Wallet, color: 'from-amber-500 to-orange-600',
     description: 'Day-by-day view of everything that touched your cash box.',
     path: '/hub-management/accounts/cash-register',
-  },
-  {
-    id: 'drivers', name: 'Truck Bhada', icon: Truck, color: 'from-blue-500 to-indigo-600',
-    description: 'What you owe each driver, per trip.',
-    path: '/hub-management/accounts/drivers',
-  },
-  {
-    id: 'labour', name: 'Labour Kharcha', icon: Users, color: 'from-cyan-500 to-blue-600',
-    description: 'What you owe your loading labour, itemized per trip.',
-    path: '/hub-management/accounts/labour',
   },
 ];
 
@@ -71,6 +81,7 @@ function Card({ card, router }) {
       </div>
       <h3 className="mt-4 text-lg font-semibold text-black">{card.name}</h3>
       <p className="mt-1 text-sm text-black">{card.description}</p>
+      {card.stat && <p className="mt-2 text-sm font-bold text-indigo-800">{card.stat}</p>}
     </button>
   );
 }
@@ -99,6 +110,35 @@ export default function AccountsOverviewPage() {
   }, [branchId, isAllBranches]);
 
   useEffect(() => { loadSummary(); }, [loadSummary]);
+
+  // Hub card: godown / short / nahi aaya + challans not completed (last 30 days)
+  const [hubStat, setHubStat] = useState('');
+  useEffect(() => {
+    const d = new Date(); d.setDate(d.getDate() - 30);
+    const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    Promise.all([
+      hubApi.godown({}),
+      transportLedgersApi.challans({ from_date: from, branch_id: isAllBranches ? undefined : branchId || undefined, page: 1, page_size: 200 }),
+    ]).then(([g, ch]) => {
+      const c = g.data?.counts || {};
+      const pending = (ch.data?.rows || []).filter((r) => !r.completion?.is_completed).length;
+      setHubStat(`Godown ${c.in_godown || 0} · Short ${c.short || 0} · Nahi aaya ${c.not_received || 0} · Challans pending ${pending}`);
+    }).catch(() => setHubStat(''));
+  }, [branchId, isAllBranches]);
+
+  // Challan Hisab card: challans this week + how many still need an entry
+  const [challanStat, setChallanStat] = useState('');
+  useEffect(() => {
+    const d = new Date(); d.setDate(d.getDate() - 6);
+    const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const params = { from_date: from, branch_id: isAllBranches ? undefined : branchId || undefined, limit: 300 };
+    Promise.all([challanAccountsApi.list(params), challanAccountsApi.list({ ...params, only_missing: 'true' })])
+      .then(([all, miss]) => {
+        const ok = (r) => r.is_dispatched && r.is_received_at_hub;
+        setChallanStat(`${(all.data || []).filter(ok).length} challans is hafte · ${(miss.data || []).filter(ok).length} pending`);
+      })
+      .catch(() => setChallanStat(''));
+  }, [branchId, isAllBranches]);
 
   return (
     <div className="px-6 py-8 max-w-6xl mx-auto">
@@ -136,7 +176,7 @@ export default function AccountsOverviewPage() {
       </button>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-8">
-        {DAILY_CARDS.map((card) => <Card key={card.id} card={card} router={router} />)}
+        {DAILY_CARDS.map((card) => <Card key={card.id} card={card.id === 'challans' ? { ...card, stat: challanStat } : card.id === 'transport-challans' ? { ...card, stat: hubStat } : card} router={router} />)}
       </div>
 
       <p className="text-xs font-semibold text-black uppercase tracking-wide mb-3">Advanced</p>

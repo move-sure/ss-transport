@@ -8,6 +8,7 @@ import { formatINR, formatDate } from '@/components/hub-management/accounts/help
 import { customAlert } from '@/components/common/alert-system';
 import { useBranch } from '@/components/hub-management/accounts/useBranch';
 import CashExpenseModal from '@/components/hub-management/accounts/CashExpenseModal';
+import { useCashLedgers, refreshCashLedgers, gallaShort } from '@/components/hub-management/accounts/CashLedgerSelect';
 
 function formatTime(iso) {
   if (!iso) return '-';
@@ -28,6 +29,10 @@ export default function CashManagerPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showExpense, setShowExpense] = useState(false);
+  const { list: gallas } = useCashLedgers(effectiveBranchId);
+  const [gallaId, setGallaId] = useState('');
+  useEffect(() => { if (!gallaId && gallas.length) setGallaId((gallas.find((g) => g.is_default) || gallas[0]).id); }, [gallas, gallaId]);
+  const galla = gallas.find((g) => g.id === gallaId);
 
   useEffect(() => setMounted(true), []);
 
@@ -40,6 +45,7 @@ export default function CashManagerPage() {
         branch_id: effectiveBranchId,
         from_date: fromDate || undefined,
         to_date: toDate || undefined,
+        cash_ledger_id: gallaId || undefined,
       });
       setData(res.data);
     } catch (err) {
@@ -47,16 +53,16 @@ export default function CashManagerPage() {
     } finally {
       setLoading(false);
     }
-  }, [effectiveBranchId, fromDate, toDate]);
+  }, [effectiveBranchId, fromDate, toDate, gallaId]);
 
   useEffect(() => { if (mounted) load(); }, [mounted, load]);
 
-  if (!mounted || !user || loading) {
+  if (!mounted || !user || (loading && !data)) {
     return <div className="flex items-center justify-center h-full"><Loader2 className="w-8 h-8 text-emerald-600 animate-spin" /></div>;
   }
 
   return (
-    <div className="px-6 py-6 max-w-3xl mx-auto">
+    <div className="px-4 sm:px-6 py-6 max-w-5xl mx-auto text-black">
       <div className="flex items-start justify-between mb-6 flex-wrap gap-3">
         <div className="flex items-center gap-3">
           <div className="bg-gradient-to-br from-amber-500 to-orange-600 p-2.5 rounded-xl shadow-md">
@@ -64,14 +70,15 @@ export default function CashManagerPage() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-black">Cash Manager (Galla)</h1>
-            <p className="text-sm text-black">Everything that ever touched your cash box</p>
+            <p className="text-sm text-black">Har galla (cash box) ka din-ba-din hisab</p>
           </div>
         </div>
         <button
           onClick={() => setShowExpense(true)}
+          title={galla ? `Cash expense — ${galla.label || galla.name}` : 'Cash expense'}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-rose-600 text-white rounded-xl text-sm font-semibold hover:bg-rose-700 shadow-sm"
         >
-          <Plus className="h-4 w-4" /> Cash Expense
+          <Plus className="h-4 w-4" /> Cash Expense{galla ? ` (${gallaShort(galla)})` : ''}
         </button>
       </div>
 
@@ -81,10 +88,34 @@ export default function CashManagerPage() {
         </div>
       )}
 
+      {/* galla cards: every cash box side by side, click to switch */}
+      {gallas.length > 0 && (
+        <div className={`grid gap-3 mb-5 ${gallas.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+          {gallas.map((g) => {
+            const active = g.id === gallaId;
+            const bal = (g.balance_type === 'cr' ? -1 : 1) * (Number(g.balance) || 0);
+            return (
+              <button key={g.id} onClick={() => setGallaId(g.id)}
+                className={`text-left rounded-2xl border-2 p-4 transition ${active ? 'border-amber-500 bg-amber-50 shadow-md' : 'border-gray-200 bg-white hover:border-amber-300'}`}>
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-extrabold uppercase tracking-wide">{g.branch_name || ''}{g.is_default ? ' · aapki branch' : ''}</p>
+                  {active && <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold">DIKH RAHA HAI</span>}
+                </div>
+                <p className="text-base font-extrabold mt-0.5">{g.name}</p>
+                <p className={`text-2xl font-extrabold ${bal >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>₹{formatINR(bal)}</p>
+                <p className="text-[11px]">galla mein · {gallaShort(g)}</p>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {loading && <div className="py-4 text-center"><Loader2 className="w-5 h-5 mx-auto animate-spin text-amber-600" /></div>}
+
       {data && (
         <>
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6">
-            <p className="text-xs font-semibold text-black uppercase tracking-wide mb-1">Cash in hand</p>
+            <p className="text-xs font-semibold text-black uppercase tracking-wide mb-1">Cash in hand{galla ? ` — ${galla.label || galla.name}` : ''}</p>
             <p className="text-3xl font-bold text-emerald-700">₹{formatINR(data.current_balance)}</p>
           </div>
 
@@ -140,7 +171,8 @@ export default function CashManagerPage() {
         onClose={() => setShowExpense(false)}
         branchId={effectiveBranchId}
         userId={user.id}
-        onSuccess={() => { setShowExpense(false); customAlert('Expense added', 'success'); load(); }}
+        cashLedgerId={gallaId}
+        onSuccess={() => { setShowExpense(false); customAlert('Expense added', 'success'); refreshCashLedgers(effectiveBranchId).catch(() => {}); load(); }}
       />
     </div>
   );

@@ -17,7 +17,7 @@ export default function AddChargeModal({ isOpen, onClose, title, subtitle, field
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (isOpen) { setValues({}); setAmount(''); setError(null); }
+    if (isOpen) { setValues({}); setAmount(''); setError(null); setSaving(false); }
   }, [isOpen]);
 
   if (!isOpen) return null;

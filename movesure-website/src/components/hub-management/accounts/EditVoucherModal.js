@@ -5,6 +5,7 @@ import { X, Loader2, AlertCircle, Ban, Save } from 'lucide-react';
 import { ledgerApi } from './api';
 import { formatINR, todayLocalDate } from './helpers';
 import { customAlert } from '@/components/common/alert-system';
+import { loadCashLedgers, rememberGalla } from './CashLedgerSelect';
 
 /**
  * Correct or cancel a saved transaction (voucher).
@@ -22,6 +23,8 @@ export default function EditVoucherModal({ voucherId, userId, onClose, onDone })
   const [amounts, setAmounts] = useState({}); // entry id -> amount (string)
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
+  const [gallas, setGallas] = useState([]);          // all cash ledgers
+  const [ledgerSwap, setLedgerSwap] = useState({});  // entry id -> new cash ledger id
 
   useEffect(() => {
     if (!voucherId) return;
@@ -37,6 +40,8 @@ export default function EditVoucherModal({ voucherId, userId, onClose, onDone })
         setDate(v.voucher_date || todayLocalDate());
         setNarration(v.narration || '');
         setAmounts(Object.fromEntries((v.entries || []).map((e) => [e.id, String(e.amount ?? '')])));
+        setLedgerSwap({});
+        loadCashLedgers(v.branch_id).then((l) => { if (!cancelled) setGallas(l); }).catch(() => {});
       } catch (err) {
         if (!cancelled) setError(err.message || 'Failed to load transaction');
       } finally {
@@ -67,22 +72,25 @@ export default function EditVoucherModal({ voucherId, userId, onClose, onDone })
   const changed = voucher && (
     date !== (voucher.voucher_date || '') ||
     narration !== (voucher.narration || '') ||
-    entries.some((e) => Number(amounts[e.id]) !== Number(e.amount))
+    entries.some((e) => Number(amounts[e.id]) !== Number(e.amount)) ||
+    entries.some((e) => ledgerSwap[e.id] && ledgerSwap[e.id] !== e.ledger_id)
   );
+  const isGalla = (e) => gallas.some((g) => g.id === e.ledger_id);
 
   const handleCorrect = async () => {
     if (!balanced) { setError(`Dr ₹${formatINR(totalDr)} and Cr ₹${formatINR(totalCr)} must be equal`); return; }
     setSaving(true);
     setError(null);
     try {
-      const amountsChanged = entries.some((e) => Number(amounts[e.id]) !== Number(e.amount));
+      const amountsChanged = entries.some((e) => Number(amounts[e.id]) !== Number(e.amount))
+        || entries.some((e) => ledgerSwap[e.id] && ledgerSwap[e.id] !== e.ledger_id);
       await ledgerApi.vouchers.update(voucher.id, {
         voucher_date: date,
         narration: narration.trim() || null,
         ...(amountsChanged ? {
           entries: entries.map((e) => ({
             id: e.id,
-            ledger_id: e.ledger_id,
+            ledger_id: ledgerSwap[e.id] || e.ledger_id,
             entry_type: e.entry_type,
             amount: Number(amounts[e.id]) || 0,
             ...(e.bill_reference_id ? { bill_reference_id: e.bill_reference_id, bill_allocation_type: e.bill_allocation_type } : {})
@@ -91,6 +99,7 @@ export default function EditVoucherModal({ voucherId, userId, onClose, onDone })
         updated_by: userId,
         edit_reason: reason.trim() || null
       });
+      Object.values(ledgerSwap).forEach((id) => rememberGalla(id));
       customAlert(`${voucher.voucher_no} updated`, 'success');
       onDone?.();
     } catch (err) {
@@ -172,7 +181,14 @@ export default function EditVoucherModal({ voucherId, userId, onClose, onDone })
                     const editable = !isCancelled && mode === 'edit' && (!simple || i === 0);
                     return (
                       <tr key={e.id}>
-                        <td className="px-3 py-2">{e.ledger_name || e.ledger_id}</td>
+                        <td className="px-3 py-2">
+                          {isGalla(e) && !isCancelled && mode === 'edit' && gallas.length > 1 ? (
+                            <select value={ledgerSwap[e.id] || e.ledger_id} onChange={(ev) => setLedgerSwap((m) => ({ ...m, [e.id]: ev.target.value }))}
+                              className="w-full px-2 py-1 border-2 border-amber-300 bg-amber-50 rounded text-sm font-bold text-black" title="Galla badlo">
+                              {gallas.map((g) => <option key={g.id} value={g.id}>{g.label || g.name}</option>)}
+                            </select>
+                          ) : (e.ledger_name || e.ledger_id)}
+                        </td>
                         <td className="px-3 py-2 text-center font-bold">{e.entry_type === 'dr' ? 'Dr' : 'Cr'}</td>
                         <td className="px-3 py-2 text-right">
                           {editable ? (

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, ChevronDown, ChevronRight } from 'lucide-react';
+import { Loader2, ChevronDown, ChevronRight, Printer } from 'lucide-react';
 import { formatDate, formatINR, isOverdue } from './helpers';
 
 const METADATA_LABELS = {
@@ -14,7 +14,7 @@ const METADATA_LABELS = {
   other_charge: 'Other Charge',
 };
 
-function BillRow({ b, onPay, colSpan }) {
+function BillRow({ b, onPay, onPrint, colSpan }) {
   const [open, setOpen] = useState(false);
   const overdue = isOverdue(b.due_date, b.is_settled);
   const hasBreakdown = b.metadata && Object.keys(b.metadata).length > 0;
@@ -44,6 +44,14 @@ function BillRow({ b, onPay, colSpan }) {
             <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">Open</span>
           )}
         </td>
+        {onPrint && (
+          <td className="px-4 py-2.5 text-right">
+            <button onClick={(e) => { e.stopPropagation(); onPrint(b); }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs font-bold text-blue-800 hover:bg-blue-50">
+              <Printer className="w-3.5 h-3.5" /> Print
+            </button>
+          </td>
+        )}
         {onPay && (
           <td className="px-4 py-2.5 text-right">
             {!b.is_settled && (
@@ -70,7 +78,7 @@ function BillRow({ b, onPay, colSpan }) {
   );
 }
 
-export default function BillsTable({ bills, loading, emptyLabel = 'No bills found', onPay }) {
+export default function BillsTable({ bills, loading, emptyLabel = 'No bills found', onPay, onPrint }) {
   if (loading) {
     return <div className="py-10 text-center"><Loader2 className="w-6 h-6 mx-auto text-emerald-600 animate-spin" /></div>;
   }
@@ -79,7 +87,7 @@ export default function BillsTable({ bills, loading, emptyLabel = 'No bills foun
     return <div className="py-10 text-center text-black text-sm">{emptyLabel}</div>;
   }
 
-  const colSpan = onPay ? 7 : 6;
+  const colSpan = 6 + (onPay ? 1 : 0) + (onPrint ? 1 : 0);
 
   return (
     <div className="overflow-x-auto">
@@ -92,11 +100,12 @@ export default function BillsTable({ bills, loading, emptyLabel = 'No bills foun
             <th className="text-right px-4 py-2.5 font-semibold">Bill Amount</th>
             <th className="text-right px-4 py-2.5 font-semibold">Balance</th>
             <th className="text-center px-4 py-2.5 font-semibold">Settled?</th>
+            {onPrint && <th className="text-right px-4 py-2.5 font-semibold">Print</th>}
             {onPay && <th className="text-right px-4 py-2.5 font-semibold">Action</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50 text-black">
-          {bills.map((b) => <BillRow key={b.id} b={b} onPay={onPay} colSpan={colSpan} />)}
+          {bills.map((b) => <BillRow key={b.id} b={b} onPay={onPay} onPrint={onPrint} colSpan={colSpan} />)}
         </tbody>
       </table>
     </div>

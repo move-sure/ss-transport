@@ -23,8 +23,13 @@ async function request(path, options = {}) {
   }
 
   if (!res.ok || json?.status === 'error') {
-    const message = json?.message || json?.detail || `Request failed (${res.status})`;
-    throw new Error(message);
+    const message = json?.message || (typeof json?.detail === 'string' ? json.detail : null) || `Request failed (${res.status})`;
+    const err = new Error(message);
+    err.status = res.status;
+    err.json = json;
+    // FastAPI's own 404 for an unknown route = endpoint not deployed yet
+    err.notDeployed = res.status === 404 && json?.detail === 'Not Found';
+    throw err;
   }
 
   return json || {};
@@ -66,6 +71,8 @@ export const ledgerApi = {
     // Edit in place - same voucher_no; bills are recalculated server-side
     update: (id, body) => put(`/api/ledger/vouchers/${id}`, body),
     cancel: (id, body) => post(`/api/ledger/vouchers/${id}/cancel`, body),
+    // { voucher_ids, reason, cancelled_by, dry_run } — payments first, bills last (max 200)
+    bulkCancel: (body) => post('/api/ledger/vouchers/bulk-cancel', body),
   },
   auditLog: {
     list: (params) => request(`/api/ledger/audit-log${qs(params)}`),
@@ -118,6 +125,28 @@ export const transportLedgersApi = {
   biltyChanged: (body) => post(`${TL}/bilty-changed`, body),                // { gr_no | gr_nos, user_id }
 };
 
+// Challans for Bhada jodo / Kaam jodo: { q (challan or truck no), branch_id, days, limit, only_dispatched }
+export const challansApi = {
+  search: (params) => request(`/api/ledger/challans${qs(params)}`),
+  get: (no, params) => request(`/api/ledger/challans/${enc(no)}${qs(params)}`),
+};
+
+// Challan Hisab (read-only): truck bhada + loading / unloading labour + freight per challan
+export const challanAccountsApi = {
+  list: (params) => request(`/api/ledger/challan-accounts${qs(params)}`), // { from_date, to_date, branch_id, q, only_missing, limit }
+  get: (no, params) => request(`/api/ledger/challan-accounts/${enc(no)}${qs(params)}`),
+};
+
+// Hub unloading status: crossing done / godown / short / nahi aaya + complete challan
+export const hubApi = {
+  setStatus: (body) => post('/api/ledger/hub/status', body), // { challan_no, items:[{gr_no,status,transport_id?,received_packages?,remark?}], post_to_ledger, updated_by }
+  challan: (no) => request(`/api/ledger/hub/challans/${enc(no)}`),
+  complete: (no, body) => post(`/api/ledger/hub/challans/${enc(no)}/complete`, body), // { updated_by, remark, confirm_open_items }
+  reopen: (no, body) => post(`/api/ledger/hub/challans/${enc(no)}/reopen`, body), // { updated_by, reason }
+  godown: (params) => request(`/api/ledger/hub/godown${qs(params)}`), // { status, from_date, to_date, q }
+  history: (gr) => request(`/api/ledger/hub/bilty/${enc(gr)}/history`),
+};
+
 // Screen 1 — Transport PF Collection
 export const transportersApi = {
   list: (branchId) => request(`/api/ledger/transporters${qs({ branch_id: branchId })}`),
@@ -162,7 +191,9 @@ export const driversApi = {
   create: (body) => post('/api/ledger/drivers', body),
   get: (id) => request(`/api/ledger/drivers/${id}`),
   addBhada: (id, body) => post(`/api/ledger/drivers/${id}/bhada`, body),
+  updateBhada: (id, voucherId, body) => put(`/api/ledger/drivers/${id}/bhada/${voucherId}`, body),
   pay: (id, body) => post(`/api/ledger/drivers/${id}/pay`, body),
+  updatePay: (id, voucherId, body) => put(`/api/ledger/drivers/${id}/pay/${voucherId}`, body),
 };
 
 // Screen 5 — Labour Kharcha
@@ -181,6 +212,11 @@ export const overviewApi = {
 
 // Shared "cash or bank" plumbing — banks are picked from this list, or left
 // blank to let the server use whichever bank is marked default.
+// Gallas (cash-in-hand ledgers) across branches; the branch's own first (is_default)
+export const cashLedgersApi = {
+  list: (branchId) => request(`/api/ledger/cash-ledgers${qs({ branch_id: branchId })}`),
+};
+
 export const banksApi = {
   list: (branchId) => request(`/api/ledger/banks${qs({ branch_id: branchId })}`),
   setDefault: (id, body) => post(`/api/ledger/banks/${id}/set-default`, body),

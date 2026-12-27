@@ -5,6 +5,7 @@ import { X, Loader2 } from 'lucide-react';
 import { deliveryApi } from './api';
 import { todayLocalDate } from './helpers';
 import PaymentModeField from './PaymentModeField';
+import { rememberGalla } from './CashLedgerSelect';
 
 const inputCls = 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-black focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500';
 
@@ -13,11 +14,12 @@ export function AddDeliveryIncomeModal({ isOpen, onClose, branchId, userId, onSu
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState('cash');
   const [bankLedgerId, setBankLedgerId] = useState('');
+  const [cashLedgerId, setCashLedgerId] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (isOpen) { setGrNo(''); setAmount(''); setMode('cash'); setBankLedgerId(''); setError(null); }
+    if (isOpen) { setGrNo(''); setAmount(''); setMode('cash'); setBankLedgerId(''); setCashLedgerId(''); setError(null); setSaving(false); }
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -34,6 +36,7 @@ export function AddDeliveryIncomeModal({ isOpen, onClose, branchId, userId, onSu
       // clock/timezone to decide what "today" means for this entry.
       const payload = { branch_id: branchId, gr_no: grNo.trim(), amount: Number(amount), payment_mode: mode, date: todayLocalDate(), created_by: userId };
       if (mode === 'bank' && bankLedgerId) payload.bank_ledger_id = bankLedgerId;
+      if (mode === 'cash' && cashLedgerId) { payload.cash_ledger_id = cashLedgerId; rememberGalla(cashLedgerId); }
       await deliveryApi.income(payload);
       onSuccess();
     } catch (err) {
@@ -61,7 +64,7 @@ export function AddDeliveryIncomeModal({ isOpen, onClose, branchId, userId, onSu
           </div>
           <div>
             <label className="block text-sm font-medium text-black mb-1">Cash or Bank?</label>
-            <PaymentModeField branchId={branchId} mode={mode} onModeChange={setMode} bankLedgerId={bankLedgerId} onBankChange={setBankLedgerId} />
+            <PaymentModeField branchId={branchId} mode={mode} onModeChange={setMode} bankLedgerId={bankLedgerId} onBankChange={setBankLedgerId} cashLedgerId={cashLedgerId} onCashChange={setCashLedgerId} amount={amount} />
           </div>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-black hover:bg-gray-100 rounded-lg">Cancel</button>
@@ -85,11 +88,12 @@ export function AddDeliveryExpenseModal({ isOpen, onClose, branchId, userId, onS
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState('cash');
   const [bankLedgerId, setBankLedgerId] = useState('');
+  const [cashLedgerId, setCashLedgerId] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (isOpen) { setGrNo(''); setCategory(''); setAmount(''); setMode('cash'); setBankLedgerId(''); setError(null); }
+    if (isOpen) { setGrNo(''); setCategory(''); setAmount(''); setMode('cash'); setBankLedgerId(''); setCashLedgerId(''); setError(null); setSaving(false); }
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -113,6 +117,7 @@ export function AddDeliveryExpenseModal({ isOpen, onClose, branchId, userId, onS
         created_by: userId,
       };
       if (mode === 'bank' && bankLedgerId) payload.bank_ledger_id = bankLedgerId;
+      if (mode === 'cash' && cashLedgerId) { payload.cash_ledger_id = cashLedgerId; rememberGalla(cashLedgerId); }
       await deliveryApi.expense(payload);
       onSuccess();
     } catch (err) {
@@ -144,7 +149,7 @@ export function AddDeliveryExpenseModal({ isOpen, onClose, branchId, userId, onS
           </div>
           <div>
             <label className="block text-sm font-medium text-black mb-1">Cash or Bank?</label>
-            <PaymentModeField branchId={branchId} mode={mode} onModeChange={setMode} bankLedgerId={bankLedgerId} onBankChange={setBankLedgerId} />
+            <PaymentModeField branchId={branchId} mode={mode} onModeChange={setMode} bankLedgerId={bankLedgerId} onBankChange={setBankLedgerId} cashLedgerId={cashLedgerId} onCashChange={setCashLedgerId} amount={amount} />
           </div>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-black hover:bg-gray-100 rounded-lg">Cancel</button>

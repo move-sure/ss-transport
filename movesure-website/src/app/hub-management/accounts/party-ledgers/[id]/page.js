@@ -14,6 +14,8 @@ import PartyLedgerSettings from '@/components/hub-management/accounts/party-ledg
 import ReceivePaymentModal from '@/components/hub-management/accounts/party-ledgers/ReceivePaymentModal';
 import AddBiltiesModal from '@/components/hub-management/accounts/party-ledgers/AddBiltiesModal';
 import SyncModal from '@/components/hub-management/accounts/party-ledgers/SyncModal';
+import LedgerEditModal, { canEditAdvanced } from '@/components/hub-management/accounts/LedgerEditModal';
+import { Pencil } from 'lucide-react';
 
 export default function PartyLedgerPage() {
   const { id } = useParams();
@@ -25,7 +27,8 @@ export default function PartyLedgerPage() {
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('bilties');
   const [reloadKey, setReloadKey] = useState(0);
-  const [modal, setModal] = useState(null); // 'pay' | 'add' | 'sync'
+  const [modal, setModal] = useState(null); // 'pay' | 'add' | 'sync' | 'edit'
+  const [samePartyName, setSamePartyName] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -71,6 +74,8 @@ export default function PartyLedgerPage() {
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl font-bold text-black">{ledger?.name}</h1>
+            <button onClick={() => { setSamePartyName(false); setModal('edit'); }} title="Edit details"
+              className="p-1.5 rounded-lg border border-gray-300 hover:bg-blue-50 text-blue-800"><Pencil className="w-4 h-4" /></button>
             <span className={`px-2 py-0.5 rounded-full border text-xs font-semibold capitalize ${KIND_TAG[tag] || ''}`}>{tag}</span>
           </div>
           <p className="text-sm text-black mt-0.5">
@@ -78,6 +83,49 @@ export default function PartyLedgerPage() {
             {ledger?.gstin ? ` · GSTIN ${ledger.gstin}` : ''}
             {isParty && profile.auto_add === false ? ' · auto-add off' : ''}
           </p>
+          {ledger?.description
+            ? <p className="text-sm text-gray-700 mt-1 whitespace-pre-line line-clamp-2">{ledger.description}</p>
+            : <button onClick={() => setModal('edit')} className="text-xs font-semibold text-gray-500 hover:text-blue-800 mt-1">+ Note likho</button>}
+          {modal === 'edit' && (
+            <LedgerEditModal
+              isOpen
+              onClose={() => setModal(null)}
+              ledger={ledger}
+              balance={balance}
+              userId={user?.id}
+              advanced={canEditAdvanced(user)}
+              extra={isParty && (
+                <div className="mt-2 space-y-1">
+                  <label className="flex items-center gap-2 text-sm font-semibold">
+                    <input type="checkbox" checked={samePartyName} onChange={(e) => setSamePartyName(e.target.checked)} className="w-4 h-4" />
+                    Party name bhi yahi karo <span className="font-normal text-gray-700">(use this as the party name too)</span>
+                  </label>
+                  <button type="button" onClick={() => { setModal(null); setTab('settings'); }} className="text-xs font-bold text-blue-800 hover:underline">
+                    Bilty pe naam ki spelling badalni hai? → Settings
+                  </button>
+                </div>
+              )}
+              onSaved={async (updated, changedFields) => {
+                if (isParty && samePartyName && changedFields.name) {
+                  try {
+                    await partyLedgersApi.updateProfile(ledger.id, {
+                      party_name: updated.name,
+                      match_names: profile.match_names || [],
+                      gstin: profile.gstin || null,
+                      auto_add: profile.auto_add,
+                      own_branch_only: profile.own_branch_only,
+                      updated_by: user?.id,
+                    });
+                  } catch (err) {
+                    customAlert(`Ledger saved, party name nahi badla: ${err.message}`, 'warning');
+                  }
+                }
+                setModal(null);
+                refresh();
+              }}
+              onDeactivated={() => router.push('/hub-management/accounts/party-ledgers')}
+            />
+          )}
         </div>
         <div className="flex gap-2 flex-wrap">
           <button onClick={() => setModal('pay')}

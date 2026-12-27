@@ -1,6 +1,8 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { hubApi } from './api';
 import {
   BookUser,
   ScrollText,
@@ -13,19 +15,23 @@ import {
   ClipboardCheck,
   AlertTriangle,
   Building2,
+  ClipboardList,
+  Warehouse,
 } from 'lucide-react';
 
 const DAILY_OPTIONS = [
+  { id: 'drivers', name: 'Truck Bhada', icon: Truck, description: 'Bhada jodo, driver ko Paisa Diya', path: '/hub-management/accounts/drivers' },
+  { id: 'labour', name: 'Labour Kharcha', icon: Users, description: 'Kaam jodo, labour ko Paisa Diya', path: '/hub-management/accounts/labour' },
+  { id: 'transport-challans', name: 'Hub Challans', icon: ClipboardCheck, description: 'Unloading: crossing / godown / short → complete', path: '/hub-management/accounts/transport-challans' },
+  { id: 'challans', name: 'Challan Hisab', icon: ClipboardList, description: 'Truck + loading + unloading per challan', path: '/hub-management/accounts/challans' },
+  { id: 'hub-godown', name: 'Godown', icon: Warehouse, description: 'Godown / short / nahi aaya bilties', path: '/hub-management/accounts/hub-godown', countKey: 'godown' },
   { id: 'transporters', name: 'Transport Khata', icon: Truck, description: 'PF bill, Paisa Aaya / Paisa Diya', path: '/hub-management/accounts/transporters' },
   { id: 'delivery', name: 'Kanpur Delivery', icon: Package, description: 'Income & expense by GR no.', path: '/hub-management/accounts/delivery' },
   { id: 'cash-register', name: 'Cash Manager (Galla)', icon: Wallet, description: 'Day-by-day view of everything that touched your cash box', path: '/hub-management/accounts/cash-register' },
-  { id: 'drivers', name: 'Truck Bhada', icon: Truck, description: 'Bhada jodo, driver ko Paisa Diya', path: '/hub-management/accounts/drivers' },
   { id: 'party-ledgers', name: 'Party Ledgers', icon: BookOpen, description: 'Consignor / consignee bilty ledgers, payments', path: '/hub-management/accounts/party-ledgers' },
-  { id: 'labour', name: 'Labour Kharcha', icon: Users, description: 'Kaam jodo, labour ko Paisa Diya', path: '/hub-management/accounts/labour' },
 ];
 
 const HUB_OPTIONS = [
-  { id: 'transport-challans', name: 'Hub Challans', icon: ClipboardCheck, description: 'Received challans → assign bilties to transports', path: '/hub-management/accounts/transport-challans' },
   { id: 'transport-unassigned', name: 'Unassigned Bilties', icon: AlertTriangle, description: 'Received bilties in no transport ledger', path: '/hub-management/accounts/transport-unassigned' },
   { id: 'transport-ledgers', name: 'Transport Ledgers', icon: Building2, description: 'Per-bilty pf / kaat by delivery transport', path: '/hub-management/accounts/transport-ledgers' },
 ];
@@ -41,6 +47,12 @@ const MENU_OPTIONS = [...DAILY_OPTIONS, ...HUB_OPTIONS, ...ADVANCED_OPTIONS];
 export default function AccountsSideNavbar() {
   const pathname = usePathname();
   const router = useRouter();
+  const [badges, setBadges] = useState({});
+
+  // Godown (N): bilties still in godown / short / nahi aaya
+  useEffect(() => {
+    hubApi.godown({}).then((res) => setBadges({ godown: Number(res.data?.count) || 0 })).catch(() => {});
+  }, [pathname]);
 
   const getActiveMenu = () => {
     // ledgers/[id] detail pages still belong to the "Ledger Master" tab
@@ -69,8 +81,11 @@ export default function AccountsSideNavbar() {
         <div className="flex items-center space-x-3">
           <Icon className={`h-5 w-5 flex-shrink-0 ${isActive ? 'text-emerald-600' : 'text-black group-hover:text-black'}`} />
           <div className="text-left">
-            <p className={`text-sm font-medium ${isActive ? 'text-emerald-700' : 'text-black'}`}>
+            <p className={`text-sm font-medium flex items-center gap-1.5 ${isActive ? 'text-emerald-700' : 'text-black'}`}>
               {option.name}
+              {option.countKey && badges[option.countKey] > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold">{badges[option.countKey]}</span>
+              )}
             </p>
             <p className="text-xs text-black">{option.description}</p>
           </div>

@@ -29,6 +29,7 @@ export default function LedgerEntryModal({ isOpen, ledger, userId, onClose, onDo
 
   useEffect(() => {
     if (!isOpen) return;
+    setSaving(false);
     setSide('dr');
     setAmount('');
     setAgainst(null);

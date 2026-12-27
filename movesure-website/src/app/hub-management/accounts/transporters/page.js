@@ -3,13 +3,15 @@
 import { useState } from 'react';
 import { useAuth } from '@/app/utils/auth';
 import { useBranch } from '@/components/hub-management/accounts/useBranch';
-import { Loader2, Truck, FilePlus2, FileMinus2, ArrowDownCircle, ArrowUpCircle } from 'lucide-react';
+import { Loader2, Truck, FilePlus2, FileMinus2, ArrowDownCircle, ArrowUpCircle, Printer } from 'lucide-react';
 import { transportersApi } from '@/components/hub-management/accounts/api';
 import { inr } from '@/components/hub-management/accounts/helpers';
 import { customAlert } from '@/components/common/alert-system';
 import PartyMasterDetail from '@/components/hub-management/accounts/PartyMasterDetail';
+import { canEditAdvanced } from '@/components/hub-management/accounts/LedgerEditModal';
 import AddChargeModal from '@/components/hub-management/accounts/AddChargeModal';
 import MoneyModal from '@/components/hub-management/accounts/MoneyModal';
+import TransportLedgerPrintModal from '@/components/hub-management/accounts/TransportLedgerPrintModal';
 
 const ADD_FIELDS = [
   { key: 'name', label: 'Transport ka naam', required: true, placeholder: 'e.g. Kanpur Bahraich Forwarding' },
@@ -41,6 +43,7 @@ export default function TransportPfCollectionPage() {
   const [showDenaBill, setShowDenaBill] = useState(false);
   const [showAaya, setShowAaya] = useState(false);
   const [showDiya, setShowDiya] = useState(false);
+  const [showPrint, setShowPrint] = useState(false);
 
   if (!user) {
     return <div className="flex items-center justify-center h-full"><Loader2 className="w-8 h-8 text-emerald-600 animate-spin" /></div>;
@@ -58,6 +61,7 @@ export default function TransportPfCollectionPage() {
       detailFn={transportersApi.get}
       branchId={effectiveBranchId}
       userId={user.id}
+      canAdvanced={canEditAdvanced(user)}
       entryLabels={{ dr: 'PF bill (lena)', cr: 'Kaat bill (dena)' }}
     >
       {({ detail, refreshDetail }) => (
@@ -76,6 +80,11 @@ export default function TransportPfCollectionPage() {
             title="Their bill — we will owe the transport">
             <FileMinus2 className="h-5 w-5" /> Transport ko dena
           </button>
+          <button onClick={() => setShowPrint(true)} className={`${BTN} bg-white border-2 border-gray-300 hover:bg-gray-50 text-black`}>
+            <Printer className="h-5 w-5" /> Print ledger
+          </button>
+
+          <TransportLedgerPrintModal open={showPrint} onClose={() => setShowPrint(false)} detail={detail} />
 
           <AddChargeModal
             isOpen={showLenaBill}

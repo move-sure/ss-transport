@@ -12,7 +12,7 @@ import { formatINR } from '@/components/hub-management/accounts/helpers';
 
 const DAILY_CARDS = [
   {
-    id: 'transporters', name: 'Transport PF Collection', icon: Truck, color: 'from-emerald-500 to-teal-600',
+    id: 'transporters', name: 'Transport Khata', icon: Truck, color: 'from-emerald-500 to-teal-600',
     description: 'Bill a transporter, collect from them, or give an advance.',
     path: '/hub-management/accounts/transporters',
   },

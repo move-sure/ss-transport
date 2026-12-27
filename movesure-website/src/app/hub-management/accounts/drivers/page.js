@@ -3,30 +3,27 @@
 import { useState } from 'react';
 import { useAuth } from '@/app/utils/auth';
 import { useBranch } from '@/components/hub-management/accounts/useBranch';
-import { Loader2, Truck, FileText, ArrowUpCircle } from 'lucide-react';
+import { Loader2, Truck, PlusCircle, ArrowUpCircle } from 'lucide-react';
 import { driversApi } from '@/components/hub-management/accounts/api';
 import { customAlert } from '@/components/common/alert-system';
+import { inr } from '@/components/hub-management/accounts/helpers';
 import PartyMasterDetail from '@/components/hub-management/accounts/PartyMasterDetail';
-import AddChargeModal from '@/components/hub-management/accounts/AddChargeModal';
-import PayModal from '@/components/hub-management/accounts/PayModal';
+import BhadaModal from '@/components/hub-management/accounts/BhadaModal';
+import MoneyModal from '@/components/hub-management/accounts/MoneyModal';
 
 const ADD_FIELDS = [
-  { key: 'name', label: 'Name', required: true, placeholder: 'e.g. Ramu Driver (UP78 XX 1234)' },
+  { key: 'name', label: 'Driver ka naam', required: true, placeholder: 'e.g. Ramu Driver (UP78 XX 1234)' },
   { key: 'phone', label: 'Phone (optional)' },
 ];
 
-const BHADA_FIELDS = [
-  { key: 'challan_no', label: 'Challan No', required: true, placeholder: 'e.g. 0350' },
-  { key: 'truck_number', label: 'Truck Number (optional)', placeholder: 'e.g. UP78 XX 1234' },
-];
+const BTN = 'inline-flex items-center gap-2 px-5 py-3 rounded-xl text-base font-bold shadow-sm';
 
 export default function TruckBhadaPage() {
   const { user } = useAuth();
   const { branchId, isAllBranches } = useBranch();
-  // Party accounts are always tied to one physical branch, even when "All
-  // Branches" is picked elsewhere.
+  // A driver account is always tied to one branch, even when "All Branches" is picked.
   const effectiveBranchId = isAllBranches ? user?.branch_id : branchId;
-  const [showAddBhada, setShowAddBhada] = useState(false);
+  const [showBhada, setShowBhada] = useState(false);
   const [showPay, setShowPay] = useState(false);
 
   if (!user) {
@@ -37,6 +34,7 @@ export default function TruckBhadaPage() {
     <PartyMasterDetail
       icon={Truck}
       title="Truck Bhada"
+      subtitle="Har trip ka bhada jodo, phir driver ko paisa do"
       partyLabel="Driver"
       addFields={ADD_FIELDS}
       listFn={driversApi.list}
@@ -44,44 +42,41 @@ export default function TruckBhadaPage() {
       detailFn={driversApi.get}
       branchId={effectiveBranchId}
       userId={user.id}
+      entryLabels={{ dr: 'Lena +', cr: 'Bhada' }}
     >
       {({ detail, refreshDetail }) => (
         <>
-          <button onClick={() => setShowAddBhada(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 shadow-sm">
-            <FileText className="h-4 w-4" /> Add Trip Bhada
+          <button onClick={() => setShowBhada(true)} className={`${BTN} bg-blue-600 hover:bg-blue-700 text-white`}>
+            <PlusCircle className="h-5 w-5" /> Bhada jodo
           </button>
-          <button onClick={() => setShowPay(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-rose-200 text-rose-700 rounded-xl text-sm font-semibold hover:bg-rose-50 shadow-sm">
-            <ArrowUpCircle className="h-4 w-4" /> Pay
+          <button onClick={() => setShowPay(true)} className={`${BTN} bg-rose-600 hover:bg-rose-700 text-white`}>
+            <ArrowUpCircle className="h-5 w-5" /> Paisa Diya
           </button>
 
-          <AddChargeModal
-            isOpen={showAddBhada}
-            onClose={() => setShowAddBhada(false)}
-            title="Add Trip Bhada"
-            subtitle={`This records what you owe ${detail.ledger?.name} for this trip.`}
-            fields={BHADA_FIELDS}
-            submitLabel="Add Bhada"
+          <BhadaModal
+            isOpen={showBhada}
+            onClose={() => setShowBhada(false)}
+            driverName={detail.ledger?.name}
             onSubmit={async (payload) => {
               await driversApi.addBhada(detail.ledger.id, { branch_id: effectiveBranchId, ...payload, created_by: user.id });
-              setShowAddBhada(false);
-              customAlert('Trip bhada added', 'success');
+              setShowBhada(false);
+              customAlert(`Bhada ₹${inr(payload.amount)} jod diya`, 'success');
               refreshDetail();
             }}
           />
 
-          <PayModal
+          <MoneyModal
             isOpen={showPay}
             onClose={() => setShowPay(false)}
-            title="Pay Driver"
-            subtitle="How much, cash or bank?"
-            bills={(detail.bills || []).filter((b) => !b.is_settled)}
+            kind="diya"
+            partyName={detail.ledger?.name}
+            balance={detail.balance}
+            bills={detail.bills}
             branchId={effectiveBranchId}
             onSubmit={async (payload) => {
               await driversApi.pay(detail.ledger.id, { branch_id: effectiveBranchId, ...payload, created_by: user.id });
               setShowPay(false);
-              customAlert('Payment recorded', 'success');
+              customAlert(`₹${inr(payload.amount)} diya — saved`, 'success');
               refreshDetail();
             }}
           />

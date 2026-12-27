@@ -47,3 +47,44 @@ export function flattenGroups(tree, depth = 0, out = []) {
   }
   return out;
 }
+
+// ─── Simple mode (daily screens): plain words instead of Dr / Cr ────────────
+// Green = we receive money (Lena hai), red = we pay (Dena hai).
+
+/** ₹ with Indian commas, no forced decimals: 182300 → "1,82,300". */
+export function inr(amount) {
+  const n = Number(amount) || 0;
+  return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+}
+
+export const TONE_TEXT = { green: 'text-emerald-700', red: 'text-rose-700', muted: 'text-gray-700' };
+export const TONE_BG = {
+  green: 'bg-emerald-50 border-emerald-200',
+  red: 'bg-rose-50 border-rose-200',
+  muted: 'bg-gray-50 border-gray-200',
+};
+
+/** type: 'dr' | 'cr' from the API. */
+export function balanceText(type, amount) {
+  if (!Number(amount)) return { text: 'Hisab barabar', sub: 'all settled', tone: 'muted', short: '' };
+  return type === 'dr'
+    ? { text: `Lena hai ₹${inr(amount)}`, sub: 'they owe us', tone: 'green', short: 'Lena' }
+    : { text: `Dena hai ₹${inr(amount)}`, sub: 'we owe them', tone: 'red', short: 'Dena' };
+}
+
+/** Common API errors → plain words. */
+export function friendlyError(message) {
+  const m = String(message || '');
+  if (/not balanced/i.test(m)) return 'Amount galat hai, dobara check karo (amount is wrong)';
+  if (/branch_id/i.test(m)) return 'Branch chuno (choose a branch)';
+  if (/failed to fetch|network/i.test(m)) return 'Internet / server se connect nahi hua, dobara try karo';
+  return m || 'Kuch galat hua, dobara try karo';
+}
+
+/** Open bills going the given way ('receivable' | 'payable'), oldest first. */
+export function openBillsFor(bills, direction) {
+  return (bills || [])
+    .filter((b) => !b.is_settled && !b.is_void && Number(b.balance_amount) > 0)
+    .filter((b) => (b.direction || (b.entry_type === 'dr' ? 'receivable' : 'payable')) === direction)
+    .sort((a, b) => String(a.reference_date || a.created_at || '').localeCompare(String(b.reference_date || b.created_at || '')));
+}

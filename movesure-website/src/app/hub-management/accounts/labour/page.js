@@ -3,23 +3,25 @@
 import { useState } from 'react';
 import { useAuth } from '@/app/utils/auth';
 import { useBranch } from '@/components/hub-management/accounts/useBranch';
-import { Loader2, Users, FileText, ArrowUpCircle, Printer } from 'lucide-react';
+import { Loader2, Users, PlusCircle, ArrowUpCircle, Printer } from 'lucide-react';
 import { labourApi } from '@/components/hub-management/accounts/api';
 import { customAlert } from '@/components/common/alert-system';
+import { inr } from '@/components/hub-management/accounts/helpers';
 import PartyMasterDetail from '@/components/hub-management/accounts/PartyMasterDetail';
 import AddLabourExpenseModal from '@/components/hub-management/accounts/AddLabourExpenseModal';
-import PayModal from '@/components/hub-management/accounts/PayModal';
+import MoneyModal from '@/components/hub-management/accounts/MoneyModal';
 import LabourLedgerPrintModal from '@/components/hub-management/accounts/LabourLedgerPrintModal';
 
 const ADD_FIELDS = [
-  { key: 'name', label: 'Name', required: true, placeholder: 'e.g. Suresh Loader' },
+  { key: 'name', label: 'Labour ka naam', required: true, placeholder: 'e.g. Suresh Loader' },
 ];
+
+const BTN = 'inline-flex items-center gap-2 px-5 py-3 rounded-xl text-base font-bold shadow-sm';
 
 export default function LabourKharchaPage() {
   const { user } = useAuth();
   const { branchId, isAllBranches } = useBranch();
-  // Party accounts are always tied to one physical branch, even when "All
-  // Branches" is picked elsewhere.
+  // A labour account is always tied to one branch, even when "All Branches" is picked.
   const effectiveBranchId = isAllBranches ? user?.branch_id : branchId;
   const [showAddExpense, setShowAddExpense] = useState(false);
   const [showPay, setShowPay] = useState(false);
@@ -33,58 +35,54 @@ export default function LabourKharchaPage() {
     <PartyMasterDetail
       icon={Users}
       title="Labour Kharcha"
-      partyLabel="Labourer"
+      subtitle="Kaam jodo (unloading, crossing…), phir labour ko paisa do"
+      partyLabel="Labour"
       addFields={ADD_FIELDS}
       listFn={labourApi.list}
       createFn={labourApi.create}
       detailFn={labourApi.get}
       branchId={effectiveBranchId}
       userId={user.id}
+      entryLabels={{ dr: 'Lena +', cr: 'Kaam' }}
     >
       {({ detail, refreshDetail }) => (
         <>
-          <button onClick={() => setShowAddExpense(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 shadow-sm">
-            <FileText className="h-4 w-4" /> Add Expense
+          <button onClick={() => setShowAddExpense(true)} className={`${BTN} bg-blue-600 hover:bg-blue-700 text-white`}>
+            <PlusCircle className="h-5 w-5" /> Kaam jodo
           </button>
-          <button onClick={() => setShowPay(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-rose-200 text-rose-700 rounded-xl text-sm font-semibold hover:bg-rose-50 shadow-sm">
-            <ArrowUpCircle className="h-4 w-4" /> Pay
+          <button onClick={() => setShowPay(true)} className={`${BTN} bg-rose-600 hover:bg-rose-700 text-white`}>
+            <ArrowUpCircle className="h-5 w-5" /> Paisa Diya
           </button>
-          <button onClick={() => setShowPrint(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-300 text-gray-800 rounded-xl text-sm font-semibold hover:bg-gray-50 shadow-sm">
-            <Printer className="h-4 w-4" /> Print Ledger
+          <button onClick={() => setShowPrint(true)} className={`${BTN} bg-white border-2 border-gray-300 hover:bg-gray-50 text-black`}>
+            <Printer className="h-5 w-5" /> Print
           </button>
 
-          <LabourLedgerPrintModal
-            open={showPrint}
-            onClose={() => setShowPrint(false)}
-            detail={detail}
-          />
+          <LabourLedgerPrintModal open={showPrint} onClose={() => setShowPrint(false)} detail={detail} />
 
           <AddLabourExpenseModal
             isOpen={showAddExpense}
             onClose={() => setShowAddExpense(false)}
-            subtitle={`This records what you owe ${detail.ledger?.name}.`}
+            subtitle={`Save karne par ${detail.ledger?.name} ka "Dena hai" badh jayega.`}
             onSubmit={async (payload) => {
               await labourApi.addExpense(detail.ledger.id, { branch_id: effectiveBranchId, ...payload, created_by: user.id });
               setShowAddExpense(false);
-              customAlert('Expense added', 'success');
+              customAlert('Kaam jod diya', 'success');
               refreshDetail();
             }}
           />
 
-          <PayModal
+          <MoneyModal
             isOpen={showPay}
             onClose={() => setShowPay(false)}
-            title="Pay Labourer"
-            subtitle="How much, cash or bank?"
-            bills={(detail.bills || []).filter((b) => !b.is_settled)}
+            kind="diya"
+            partyName={detail.ledger?.name}
+            balance={detail.balance}
+            bills={detail.bills}
             branchId={effectiveBranchId}
             onSubmit={async (payload) => {
               await labourApi.pay(detail.ledger.id, { branch_id: effectiveBranchId, ...payload, created_by: user.id });
               setShowPay(false);
-              customAlert('Payment recorded', 'success');
+              customAlert(`₹${inr(payload.amount)} diya — saved`, 'success');
               refreshDetail();
             }}
           />

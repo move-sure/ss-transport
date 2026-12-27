@@ -16,12 +16,12 @@ import {
 } from 'lucide-react';
 
 const DAILY_OPTIONS = [
-  { id: 'transporters', name: 'Transport PF Collection', icon: Truck, description: 'Bill, collect, or advance a transporter', path: '/hub-management/accounts/transporters' },
+  { id: 'transporters', name: 'Transport Khata', icon: Truck, description: 'PF bill, Paisa Aaya / Paisa Diya', path: '/hub-management/accounts/transporters' },
   { id: 'delivery', name: 'Kanpur Delivery', icon: Package, description: 'Income & expense by GR no.', path: '/hub-management/accounts/delivery' },
   { id: 'cash-register', name: 'Cash Manager (Galla)', icon: Wallet, description: 'Day-by-day view of everything that touched your cash box', path: '/hub-management/accounts/cash-register' },
-  { id: 'drivers', name: 'Truck Bhada', icon: Truck, description: 'What you owe each driver, per trip', path: '/hub-management/accounts/drivers' },
+  { id: 'drivers', name: 'Truck Bhada', icon: Truck, description: 'Bhada jodo, driver ko Paisa Diya', path: '/hub-management/accounts/drivers' },
   { id: 'party-ledgers', name: 'Party Ledgers', icon: BookOpen, description: 'Consignor / consignee bilty ledgers, payments', path: '/hub-management/accounts/party-ledgers' },
-  { id: 'labour', name: 'Labour Kharcha', icon: Users, description: 'What you owe your loading labour, itemized', path: '/hub-management/accounts/labour' },
+  { id: 'labour', name: 'Labour Kharcha', icon: Users, description: 'Kaam jodo, labour ko Paisa Diya', path: '/hub-management/accounts/labour' },
 ];
 
 const HUB_OPTIONS = [

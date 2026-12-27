@@ -1,213 +1,228 @@
-# Accounting (`/hub-management/accounts`)
+# Accounts (`/hub-management/accounts`)
 
-This replaces the previous version of this file, which documented a manual
-"Chart of Accounts → Voucher Entry" workflow (Tally-style, type every debit
-and credit row yourself). **That screen no longer exists in the UI.** The
-current app is built around business actions instead — "raise a bill",
-"collect a payment", "log an expense" — and creates the underlying ledger
-entries for you behind the scenes. This file describes what's actually
-there today.
+The accounting module of the MoveSure website. It keeps the money side of the business:
+- what transporters, drivers, labour and parties owe you, and what you owe them;
+- the cash box (galla);
+- Kanpur delivery income and expenses;
+- the bank, cash and expense ledgers behind all of them.
 
-## The 8 screens
+You don't type debit and credit rows by hand. You click a business action ("raise a bill", "collect a payment", "add trip bhada"), and the backend creates the double-entry vouchers for you. Every screen shows amounts as **Dr / Cr**:
+- **Dr:** receivable, asset or expense.
+- **Cr:** payable, liability or income.
 
-Left sidebar, top to bottom (`SideNavbar.js`):
+---
 
-**Daily use:**
+## 1. At a glance
 
-| Screen | Path | What it's for |
+| | |
+|---|---|
+| **Screens in the side menu** | **12** (6 daily, 3 hub, 3 advanced) |
+| **Pages in total** | **18** `page.js` files: home, the 12 menu screens, and 5 detail pages |
+| **Backend** | `https://api.movesure.io`. Almost everything is under `/api/ledger/*`, plus `/api/branches` |
+| **API client** | [`src/components/hub-management/accounts/api.js`](../../../components/hub-management/accounts/api.js) |
+| **Supabase (direct)** | Only reads the `cities` table, for city dropdowns and station names |
+| **Other docs** | [FRONTEND_README.md](FRONTEND_README.md) (short screen map) and [ACCOUNTS_BACKEND_README.md](ACCOUNTS_BACKEND_README.md) (backend change requests) |
+
+---
+
+## 2. Layout
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│  Main Navbar                                                     │
+├───────────────┬──────────────────────────────────────────────────┤
+│  Side menu    │  Branch bar  (one branch / All Branches)         │
+│               ├──────────────────────────────────────────────────┤
+│  DAILY USE    │                                                  │
+│  HUB          │            The selected screen                   │
+│  ADVANCED     │                                                  │
+└───────────────┴──────────────────────────────────────────────────┘
+```
+
+- **`layout.js`** wraps every screen in `BranchProvider`, with the `Navbar`, `AlertSystem`, `SideNavbar` and `BranchBar`.
+- **Branch bar** (`BranchBar.js` + `useBranch.js`):
+  - It is one shared choice, saved in `localStorage`. Branches come from `GET /api/branches?is_active=true`.
+  - Kanpur Delivery always uses the Kanpur branch.
+  - Party screens (Transport PF, Truck Bhada, Labour) and the Cash Manager fall back to your own branch when "All Branches" is selected. A party or a cash box always belongs to one branch.
+- **Home (`/accounts`)** shows cards for every screen, plus the Transport PF headline: total receivable and total payable, from `transporters/summary`.
+
+---
+
+## 3. All options (screens)
+
+### 3.1 Daily use (6)
+
+| # | Screen | Path | What it does |
+|---|---|---|---|
+| 1 | **Transport PF Collection** | `/transporters` | Add a transporter. Raise a **PF bill** (they owe you) or a **payable bill** (you owe them). **Collect** or **Give** money by cash or bank, either against an open bill or as an advance. |
+| 2 | **Kanpur Delivery** | `/delivery` | Add **income** and **expense** per GR number. Always the Kanpur branch. |
+| 3 | **Cash Manager (Galla)** | `/cash-register` | A day-by-day cash box: opening cash, everything that touched cash, closing cash. Has a **Cash Expense** button. |
+| 4 | **Truck Bhada** | `/drivers` | Add a driver. **Add Trip Bhada** (challan no, truck no, amount) and **Pay**. |
+| 5 | **Party Ledgers** | `/party-ledgers` and `/party-ledgers/[id]` | Bilty-wise ledgers:<br>• A **party** ledger is a consignor's paid bilties, or a consignee's to-pay bilties.<br>• A **custom** ledger holds any bilties you pick.<br>Buttons: Receive Payment, Add Bilties, Sync, Settings. |
+| 6 | **Labour Kharcha** | `/labour` | Add labour. **Add Expense** (itemised per trip), **Pay**, and a printable labour ledger. |
+
+Transport PF, Truck Bhada and Labour use one shared component, **`PartyMasterDetail.js`**:
+- **Left:** a searchable party list, each with its balance.
+- **Right:** the balance, action buttons, a **Bills** table and a **History** table (with Edit / Cancel per row).
+
+### 3.2 Hub → Transport (3)
+
+Bilties on challans **received at the hub** are posted, one by one, into the delivery transport's ledger:
+- A **to-pay** bilty is **Dr pf** (total − kaat − dd). The transport owes us.
+- A **paid** bilty is **Cr kaat**. We owe the transport.
+
+| # | Screen | Path | What it does |
+|---|---|---|---|
+| 7 | **Hub Challans** | `/transport-challans` and `/transport-challans/[challan_no]` | Received challans, each with an assigned/total progress bar. Inside a challan:<br>• Each bilty's suggested transport, kaat, pf and status.<br>• **Assign selected**, or **Auto-assign** the whole challan (preview first).<br>• **Add kaat rate** for bilties with no kaat. |
+| 8 | **Unassigned Bilties** | `/transport-unassigned` | Every received bilty that is in no transport ledger, for a date range. Filters: no transport found, no kaat, blocked, has proof. Uses the same assign table. |
+| 9 | **Transport Ledgers** | `/transport-ledgers` and `/transport-ledgers/[id]` | Each transport's net balance and its to-pay, kaat and pf totals. On a ledger:<br>• **Collect** and **Give**.<br>• **Refresh kaat**.<br>• Tabs: Bilties, Statement (CSV/PDF), Settings (transport rows, allow zero kaat, merge). |
+
+### 3.3 Advanced (3)
+
+| # | Screen | Path | What it does |
+|---|---|---|---|
+| 10 | **Ledger Master** | `/ledgers` | Every ledger: banks, cash, income/expense heads, parties.<br>• Summary cards (Dr / Cr / Net) and filters (search, group, Dr/Cr/Nil, status, sort).<br>• Per row: **View / Edit / + Entry / Activate–Deactivate**.<br>• **+ New Ledger**: name, group, branch, opening balance Dr/Cr, GST and contact details. |
+| | **Ledger page** | `/ledgers/[id]` | A header with all the ledger's details, plus **Edit Ledger, Add Entry (Dr/Cr), Refresh, History, Activate/Deactivate**.<br>• Balance cards.<br>• Tabs: **Statement** (date filter, running balance, Edit/Cancel per row, CSV/PDF), **Bills** (for bill-wise ledgers) and **Details**. |
+| 11 | **Day Book** | `/vouchers` | Every voucher from every screen. Filter by type, date and branch, and optionally show cancelled vouchers. |
+| | **Voucher page** | `/vouchers/[id]` | The voucher's Dr/Cr rows, with **Edit**, **Cancel** and **History**. |
+| 12 | **Audit Log** | `/audit-log` | Who created, changed, deactivated or cancelled what, with old and new JSON. A ledger's **History** button opens this page already filtered to that ledger. |
+
+### 3.4 Functions shared by many screens
+
+| Function | Component | Notes |
 |---|---|---|
-| Transport PF Collection | `/accounts/transporters` | Bill a transporter, collect from them, or give an advance. |
-| Kanpur Delivery | `/accounts/delivery` | Income & expense per GR number. Hard-locked to the Kanpur branch. |
-| Cash Manager (Galla) | `/accounts/cash-register` | Day-by-day view of everything that touched the cash box. |
-| Truck Bhada | `/accounts/drivers` | What you owe each driver, per trip. |
-| Labour Kharcha | `/accounts/labour` | What you owe your loading labour, itemized per trip. |
+| Cash or bank | `PaymentModeField.js` | Pick Cash or a bank (`banks` API). Leave the bank blank to use the default bank. |
+| Pay against a bill | `PayModal.js` | Pick an open bill and the amount fills in. Edit it for a part payment. |
+| Raise a bill / bhada / expense | `AddChargeModal.js`, `AddLabourExpenseModal.js` | An amount plus that screen's reference fields. |
+| Edit / Cancel a transaction | `EditVoucherModal.js` | **Correct** edits in place: the voucher no stays the same and bills are recalculated. **Cancel** needs a reason. |
+| Add a Dr/Cr entry | `LedgerEntryModal.js` | This ledger takes Dr or Cr, and the ledger you pick takes the opposite side. |
+| Create / edit a ledger | `LedgerFormModal.js` | Ledger groups come from a tree. A Sundry Debtors/Creditors group turns on bill-by-bill automatically. |
+| Statement | `StatementView.js` | A running-balance table with a date filter and CSV/PDF export. |
+| Bills table | `BillsTable.js` | Outstanding or all bills of a bill-wise ledger. |
 
-**Advanced:**
+---
 
-| Screen | Path | What it's for |
+## 4. Backend APIs used
+
+Base URL: `https://api.movesure.io`. Every call goes through `request()` in `api.js`:
+- It sends a JSON body.
+- It throws an `Error` with the backend's `message` or `detail` when the response is not 2xx or has `status: "error"`.
+
+### 4.1 Core ledger: `ledgerApi`
+
+| Area | Method + path | Used by |
 |---|---|---|
-| Ledger Master | `/accounts/ledgers` | Your list of every account — parties, banks, cash, income/expense heads. Create/edit/deactivate here. |
-| Day Book | `/accounts/vouchers` | Every voucher any of the screens above created. Read-only list + cancel. |
-| Audit Log | `/accounts/audit-log` | Who changed what, and when, with before/after JSON. |
+| **Groups** | `GET /api/ledger/groups/tree` | Ledger Master, ledger page (group picker) |
+| | `GET /api/ledger/groups` · `GET /groups/{id}` | Cash Expense modal |
+| | `POST /groups` · `PUT /groups/{id}` · `POST /groups/{id}/activate` · `POST /groups/{id}/deactivate` | (in the client, not used by a screen yet) |
+| **Ledgers** | `GET /api/ledger/ledgers` | Ledger Master, `LedgerPicker`, Cash Expense |
+| | `GET /ledgers/{id}` · `GET /ledgers/{id}/balance` | Ledger page |
+| | `POST /ledgers` · `PUT /ledgers/{id}` | New / Edit Ledger |
+| | `POST /ledgers/{id}/activate` · `POST /ledgers/{id}/deactivate` | Ledger Master, ledger page |
+| | `GET /ledgers/{id}/statement` | `StatementView` |
+| **Bills** | `GET /api/ledger/bills` | Ledger page Bills tab, Transport ledger |
+| | `GET /bills/{id}` · `POST /bills` | (in the client) |
+| **Vouchers** | `GET /api/ledger/vouchers` | Day Book |
+| | `GET /vouchers/{id}` | Voucher page, Edit modal |
+| | `POST /vouchers` | Add Entry (Dr/Cr) |
+| | `PUT /vouchers/{id}` | Edit (Correct) |
+| | `POST /vouchers/{id}/cancel` | Cancel |
+| **Audit** | `GET /api/ledger/audit-log` | Audit Log |
 
-All 8 share one layout (`layout.js`): a fixed left `SideNavbar`, a `BranchBar`
-at the top for picking which branch you're looking at, and the screen itself
-in the remaining space.
+### 4.2 Daily screens
 
-## The branch selector — read this first
+| API object | Method + path | Screen |
+|---|---|---|
+| `transportersApi` | `GET /api/ledger/transporters?branch_id=` | Transport PF list |
+| | `GET /transporters/summary` (live balances, optional bill month or date range) | Home, Transport PF |
+| | `POST /transporters` · `GET /transporters/{id}` | Add / open a transporter |
+| | `POST /transporters/{id}/pf-bill` | New PF bill (they owe you) |
+| | `POST /transporters/{id}/payable-bill` | Payable bill (you owe them) |
+| | `POST /transporters/{id}/collect` · `POST /transporters/{id}/give` | Collect / Give (also used by the Transport ledger page) |
+| `deliveryApi` | `GET /api/ledger/delivery` (merged) · `GET /delivery/income` · `GET /delivery/expense` | Kanpur Delivery |
+| | `POST /delivery/income` · `POST /delivery/expense` | Delivery modals |
+| `cashManagerApi` | `GET /api/ledger/cash-manager` | Cash Manager |
+| | `POST /cash-manager/expense` | Cash Expense |
+| `driversApi` | `GET /api/ledger/drivers` · `POST /drivers` · `GET /drivers/{id}` | Truck Bhada |
+| | `POST /drivers/{id}/bhada` · `POST /drivers/{id}/pay` | Add Trip Bhada / Pay |
+| `labourApi` | `GET /api/ledger/labour` · `POST /labour` · `GET /labour/{id}` | Labour Kharcha |
+| | `POST /labour/{id}/expense` · `POST /labour/{id}/pay` | Add Expense / Pay |
+| `banksApi` | `GET /api/ledger/banks` | Cash/bank picker |
+| | `POST /banks/{id}/set-default` | (in the client) |
+| `overviewApi` | `GET /api/ledger/overview` | (in the client, not used by a screen yet) |
+| `branchesApi` | `GET /api/branches?is_active=true` | Branch bar |
 
-`BranchBar` (top of every screen) lets you pick one branch, or **"All
-Branches"** (visible to owners). This is a single shared selection
-(`useBranch()`/`BranchProvider`, backed by `localStorage`) — change it once
-and every screen you navigate to afterwards respects it.
+### 4.3 Party Ledgers: `partyLedgersApi` (base `/api/ledger/party-ledgers`)
 
-**Except three screens don't**, on purpose:
-- **Kanpur Delivery** always uses the Kanpur branch, full stop.
-- **Cash Manager** falls back to *your own* branch if "All Branches" is
-  selected — a cash box balance for "all branches at once" doesn't mean
-  anything.
-- **Transport PF / Truck Bhada / Labour Kharcha** do the same fallback —
-  a party account is always tied to one physical branch.
+| Method + path | What for |
+|---|---|
+| `GET /party-ledgers?branch_id&kind=party\|custom` | List |
+| `GET /party-ledgers/parties` · `GET /party-ledgers/name-variants` | Pick a consignor/consignee and its other spellings |
+| `POST /party-ledgers` · `GET /party-ledgers/{id}` | Create / open |
+| `GET /party-ledgers/{id}/bilties` · `POST /{id}/bilties` · `DELETE /{id}/bilties/{linkId}` | Bilties tab, Add Bilties, Remove |
+| `GET /party-ledgers/bilty-search` | Add Bilties search |
+| `POST /party-ledgers/{id}/sync` | Import / Sync bilties (dry run first) |
+| `POST /party-ledgers/auto-add` | Called after a manual bilty is saved |
+| `POST /party-ledgers/{id}/collect` · `PUT /{id}/collect/{voucherId}` | Receive Payment / edit a payment |
+| `PUT /party-ledgers/{id}/profile` | Settings |
 
-This is called out in small print in `BranchBar` itself, but it's easy to
-miss and worth knowing before you go looking for a transporter you know you
-added, in the wrong branch.
+Add Bilties also uses `biltyGroupsApi.list` from `components/manual/station-bilty-api.js`.
 
-## How the three "party" screens work (Transporters, Drivers, Labour)
+### 4.4 Hub → Transport: `transportLedgersApi` (base `/api/ledger/transport-ledgers`)
 
-These three are the same component (`PartyMasterDetail.js`) wearing
-different labels — once you understand one, you understand all three.
+| Method + path | What for |
+|---|---|
+| `GET /transport-ledgers/challans` · `GET /challans/{no}` | Hub Challans list and detail |
+| `POST /challans/{no}/auto-assign` | Auto-assign a challan (`dry_run` to preview) |
+| `POST /transport-ledgers/assign` | Assign selected bilties |
+| `GET /transport-ledgers/unassigned` | Unassigned Bilties |
+| `GET /transport-ledgers/transport-options` | Transport picker: one row per company (by PAN), filtered by station |
+| `GET /transport-ledgers` · `POST /transport-ledgers` · `GET /{id}` · `PUT /{id}` | List, create, open, settings |
+| `GET /{id}/bilties` · `DELETE /{id}/bilties/{linkId}` | Bilties tab / unassign |
+| `POST /{id}/refresh` | Refresh kaat (`dry_run` to preview) |
+| `POST /{id}/merge` | Merge into another ledger |
+| `POST /transport-ledgers/kaat` | Add kaat rate (optionally save the station rate, and assign) |
+| `POST /transport-ledgers/bilty-changed` | Re-sync after a manual bilty edit |
 
-1. **Left panel** — search box + list of parties (transporters / drivers /
-   labour), each row showing name and current balance ("₹X they owe you" /
-   "₹X you owe them" / "Settled"). The **+** button opens **Add Party**
-   (just name + a couple of optional fields — GSTIN/phone for transporters,
-   phone for drivers/labour).
-2. **Click a party** → right panel loads their full detail: balance, a
-   **Bills** table, and a full **History** table (every voucher, running
-   balance).
-3. **Action buttons** at the top of the detail panel, specific to each
-   screen:
-   - *Transport PF Collection*: **New Bill**, **Collect Payment**, **Give
-     Payment**.
-   - *Truck Bhada*: **Add Trip Bhada**, **Pay**.
-   - *Labour Kharcha*: **Add Expense**, **Pay** (component not read in this
-     pass, but same shape as Drivers via `AddLabourExpenseModal`).
+### 4.5 Total
 
-**New Bill / Add Trip Bhada / Add Expense** (`AddChargeModal.js`) is one
-generic small form: an amount, plus whatever reference fields that screen
-asks for (Bill Reference + optional due date for transporters; Challan No +
-truck number for drivers). This is what creates a bill and increases what
-that party owes you (or what you owe them).
+The client (`api.js`) defines **84 endpoint functions**, plus `biltyGroupsApi.list` from the station-bilty client. A handful are not used by any screen yet: group create/update/activate, `bills.get/create`, `overview`, `banks.setDefault`.
 
-**Collect Payment / Give Payment / Pay** (`PayModal.js`) is: how much, cash
-or bank (`PaymentModeField`, picks from the Ledger Master bank list or lets
-the backend use whichever bank is marked default), and — only for the
-"collect"/"pay" direction, never for a no-bill advance — an optional
-dropdown of that party's still-open bills to apply the payment against.
-Picking a bill auto-fills the amount to that bill's remaining balance (you
-can still edit it, e.g. for a partial payment).
+---
 
-Every one of these calls posts straight to a purpose-built endpoint
-(`transportersApi.raiseBill/collect/give`, `driversApi.addBhada/pay`, etc. —
-see `components/hub-management/accounts/api.js`) — there's no generic
-"create a voucher with these rows" call from the frontend for these flows.
+## 5. How a transaction flows (example)
 
-## Ledger Master — the other kind of account
+**Ramesh Transport owes ₹55,000 PF for August and pays ₹40,000 by bank.**
 
-Ledger Master (`/accounts/ledgers`) is the master list of **every** account
-in the system, including the party ledgers the three screens above create
-automatically. In practice you go here to create things those screens
-*don't* create for you: a **Bank Account**, **Cash**, a **Sales Account**,
-or any other expense/income head.
+1. **Transport PF Collection** → select Ramesh → **New Bill** → `POST /transporters/{id}/pf-bill`. The balance shows **₹55,000 Dr**, with one open bill.
+2. **Collect Payment** → pick the bill, set the amount to 40000, choose Bank → `POST /transporters/{id}/collect`.
+3. The balance is now **₹15,000 Dr**, and the bill stays open with ₹15,000 left.
+4. The ₹40,000 also appears on the **Bank** ledger's Statement in Ledger Master, and as a Receipt voucher in the **Day Book**.
+5. If the amount was wrong → **Edit** on the History row → `PUT /vouchers/{id}`. The voucher no stays the same, the bill is recalculated, and the change is written to the **Audit Log**.
 
-Creating one (`LedgerFormModal.js`):
-- **Name** + **Group** (required) — the group is what makes a ledger behave
-  like an asset, liability, income, or expense account. Groups are a tree
-  (`ledgerApi.groups.tree`); picking a group under something matching
-  "Sundry Debtors/Creditors" auto-checks **"Maintain bill-by-bill"** for you
-  (you can override it).
-- **Opening Balance** + who it's owed by ("They Owe" / "You Owe") + a date —
-  this is the one-time way to bring in a balance that existed before you
-  started using this system (see the walkthrough README used to have — that
-  part is still accurate, opening balance still works the same way).
-- Optional details panel: GSTIN, PAN, address, phone, email, city, credit
-  period/limit.
+---
 
-Clicking a ledger's name opens its detail page (`ledgers/[id]`): current
-balance, a **Statement** tab (`StatementView.js` — date-filterable running
-balance, same table shape as the party screens' History) and, if the ledger
-is bill-wise, a **Bills** tab (Outstanding / All).
+## 6. Code map
 
-**Add Entry (Dr/Cr)** on the ledger page posts a transaction straight to that
-ledger (e.g. "Bank Account Dr ₹5,000, Interest Income Cr ₹5,000"): pick Dr or
-Cr for this ledger, the amount, the other ledger, date, voucher type and
-narration (`LedgerEntryModal.js`, uses `POST /vouchers`). New Ledger also asks
-for the **Branch** now, so a ledger can be created while "All Branches" is
-selected.
+```
+src/app/hub-management/accounts/
+  layout.js                      side menu + branch bar + BranchProvider
+  page.js                        home cards + Transport PF headline
+  transporters/  drivers/  labour/  delivery/  cash-register/
+  party-ledgers/  party-ledgers/[id]/
+  transport-challans/  transport-challans/[challan_no]/  transport-unassigned/
+  transport-ledgers/  transport-ledgers/[id]/
+  ledgers/  ledgers/[id]/  vouchers/  vouchers/[id]/  audit-log/
 
-## Day Book and Audit Log
-
-- **Day Book** (`/accounts/vouchers`) — every voucher ever created, from
-  every screen, filterable by type/date/branch, with a **"Show cancelled
-  too"** checkbox. Click a row for the full voucher detail
-  (`vouchers/[id]`), which has **Edit** and **Cancel**.
-
-## Fixing a wrong transaction
-
-Every party History row (Transport PF, Truck Bhada, Labour), every ledger
-Statement row and the voucher page have **Edit / Cancel**
-(`EditVoucherModal.js`):
-- **Correct**: change the amount, date or narration, then Save. A corrected
-  copy is posted and the wrong voucher is cancelled with the reason
-  "Corrected - replaced by <new no>". Both stay in the Day Book.
-- **Cancel**: cancel the voucher with a reason.
-- **Bills** can only be cancelled (then raise the bill again).
-
-The backend has no one-step edit yet. The changes it needs are listed in
-[ACCOUNTS_BACKEND_README.md](ACCOUNTS_BACKEND_README.md).
-
-## Dr / Cr
-
-All screens show **Dr / Cr** instead of "Money In / Money Out" and "They owe /
-You owe". **Dr** balance = receivable / asset / expense; **Cr** balance =
-payable / liability / income.
-- **Audit Log** (`/accounts/audit-log`) — every create/update/deactivate/
-  cancel, filterable by entity type, with old/new JSON side-by-side. A
-  ledger's own **History** button deep-links here with `entity_id`
-  pre-filled.
-
-## A concrete example
-
-**Ramesh Transport (a transporter) owes you ₹55,000 for August, then pays
-₹40,000 (₹30,000 by cheque, ₹10,000 cash).**
-
-1. Go to **Transport PF Collection**, search/select Ramesh Transport.
-2. Click **New Bill** → Bill Reference `AUG-2026-RT`, Amount `55000`,
-   optional due date → **Raise Bill**. Their balance now shows
-   **₹55,000 — Owes you**, and it appears as one open row under **Bills**.
-3. Click **Collect Payment** → pick `AUG-2026-RT — ₹55,000 due` from the
-   bill dropdown (amount auto-fills to 55000, edit it down to `40000` since
-   it's a partial payment) → Cash or Bank → **Save**. (Two separate
-   payments — one bank, one cash — need two separate Collect Payment
-   clicks; there's no split-payment-in-one-entry option today.)
-4. Balance drops to **₹15,000 — Owes you**; the bill's Balance Amount
-   becomes ₹15,000 and it stays "Open" (not "Settled") until it hits ₹0.
-5. Both the ₹30,000 and ₹10,000 also show up as running-balance entries on
-   the **Bank Account** and **Cash** ledgers in Ledger Master, since every
-   payment recorded here has to land in cash or a bank ledger somewhere.
-
-## What could be added, for user-friendliness
-
-Roughly in order of how much day-to-day friction they cause:
-
-1. **Cash Manager has no "Cash Income" button** — only **Cash Expense**.
-   If cash comes in from something other than the 5 business screens (e.g.
-   a walk-in cash sale), there's currently no screen to log it going in.
-2. **No inline "Record Payment" from the Bills table on the party screens.**
-   `BillsTable.js` already supports an `onPay` prop that renders a
-   per-row "Record Payment" link — `ledgers/[id]`'s Bills tab and the three
-   party screens just don't pass it, so today you always have to open
-   **Collect Payment**/**Pay** and re-pick the bill from a dropdown instead
-   of clicking straight from the row you're already looking at. This looks
-   like a near-free win since the plumbing already exists.
-3. **No split payment in one entry** — paying ₹30,000 by bank and ₹10,000
-   cash against the same bill takes two separate Collect Payment/Pay
-   actions today (as in the example above). A payment form that accepts
-   more than one cash/bank row at once would match how the money often
-   actually arrives.
-4. **Bill Reference is free-typed, not auto-numbered** — nothing stops two
-   different bills from accidentally getting the same reference, or a typo
-   creating an orphaned reference nobody can find later. Worth at least a
-   duplicate check against that party's existing bills before saving.
-5. **Audit Log's entity filter is text-only (`entity_id`), no name search**
-   — you can only jump straight to a ledger's history via its own "History"
-   button; there's no "search audit log by name" from the Audit Log screen
-   itself.
-6. **No CSV/PDF export** anywhere in Accounting — Day Book, a ledger's
-   Statement, and the Bills tables are all screen-only right now. Even a
-   basic "export this table" button on the Statement view would cover the
-   most common ask (sending a party their outstanding-bills list).
-7. **`PartyMasterDetail`'s fixed two-column layout** (`w-80` list +
-   flexible detail) doesn't reflow for small/tablet screens — it's built
-   list-left/detail-right and stays that way regardless of viewport width.
+src/components/hub-management/accounts/
+  api.js                         every backend call
+  helpers.js                     Dr/Cr labels, ₹ and date formatting
+  useBranch.js  BranchBar.js  SideNavbar.js
+  PartyMasterDetail.js           shared Transport PF / Truck Bhada / Labour screen
+  PayModal.js  AddChargeModal.js  AddLabourExpenseModal.js  PaymentModeField.js
+  CashExpenseModal.js  DeliveryModals.js  LabourLedgerPrintModal.js
+  LedgerFormModal.js  LedgerEntryModal.js  LedgerPicker.js
+  StatementView.js  BillsTable.js  EditVoucherModal.js
+  party-ledgers/                 New party/custom ledger, Bilties tab, Settings, Receive Payment, Add Bilties, Sync
+  transport-ledgers/             BiltyAssignTable, TransportPicker, AutoAssign, AddKaat, RefreshKaat, Bilties tab, Settings
+```
